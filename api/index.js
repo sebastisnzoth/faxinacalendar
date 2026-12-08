@@ -5,6 +5,11 @@ const { withDb } = require('../lib/db');
 module.exports = async (req, res) => {
   const url = new URL(req.url, 'https://faxinacalendar-backend.vercel.app');
   if (url.pathname === '/api/health') {
+    const out = JSON.stringify({ ok: true, service: 'faxinacalendar-backend' }, null, 2);
+    if ((req.headers.accept || '').includes('text/html') || url.searchParams.get('fmt') === 'html') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).end(`<pre>${out}</pre>`);
+    }
     return res.status(200).json({ ok: true, service: 'faxinacalendar-backend' });
   }
   if (url.pathname === '/api/audit-db') {
@@ -46,8 +51,17 @@ module.exports = async (req, res) => {
           samples,
         };
       });
+      if (url.searchParams.get('fmt') === 'html') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        const escaped = JSON.stringify(data, null, 2).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return res.status(200).end(`<!doctype html><html><title>Audit DB</title><body><pre>${escaped}</pre></body></html>`);
+      }
       return res.status(200).json(data);
     } catch (err) {
+      if (url.searchParams.get('fmt') === 'html') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.status(200).end(`<!doctype html><html><title>Audit Error</title><body><pre>${String(err.stack || err.message)}</pre></body></html>`);
+      }
       return res.status(500).json({ error: err.message });
     }
   }
