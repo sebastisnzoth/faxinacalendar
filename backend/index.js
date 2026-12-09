@@ -249,7 +249,9 @@ async function handle(req, res, url) {
       const status = query.get('status') ? validate.oneOf(query.get('status'), 'status', validate.TASK_STATUSES, { required: true }) : null;
       const serviceKind = query.get('service_kind') ? validate.oneOf(query.get('service_kind'), 'service_kind', validate.SERVICE_KINDS, { required: true }) : null;
       const rows = await repo.listTasks({ from, to, employeeId, includeClients: true, status, serviceKind });
-      const expanded = query.get('expand') === 'series' && from && to;
+      // Boolean() explícito: `a && from && to` devolvía el ÚLTIMO operando (la fecha
+      // "to"), así que la respuesta traía expanded:"2028-01-28" en vez de true.
+      const expanded = Boolean(query.get('expand') === 'series' && from && to);
       const listed = expanded ? services.expandSeries(rows, { from, to }) : rows;
       const tasks = listed.map((task) => ({ ...task, pending_confirmations: services.pendingConfirmations(task) }));
       return respond(req, res, url, 200, { tasks, count: tasks.length, expanded });
