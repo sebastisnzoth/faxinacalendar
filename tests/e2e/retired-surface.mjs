@@ -1,0 +1,203 @@
+// Verificación de la superficie pública retirada antes del release.
+//
+// No necesita base de datos ni secretos: sólo hace peticiones HTTPS a la API pública.
+// Por eso puede correr en CI en cada push (job `surface` de e2e-api.yml) y sirve de
+// evidencia de que los endpoints temporales de diagnóstico/mantenimiento ya no existen.
+//
+// Uso:
+//   node tests/e2e/retired-surface.mjs [--base https://faxinacalendar-backend.vercel.app]
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const baseFlag = args.indexOf('--base');
+const BASE = (baseFlag >= 0 && args[baseFlag + 1] ? args[baseFlag + 1] : 'https://faxinacalendar-backend.vercel.app').replace(/\/$/, '');
+
+// Rutas temporales que existieron durante la recuperación del proyecto y que se
+// retiraron antes de publicar. Ninguna clave las abre ya, porque no existen.
+const RETIRED = [
+  '/srv/maintenance/status',
+  '/srv/maintenance/migrate',
+  '/srv/maintenance/audit-db',
+  '/srv/maintenance/diagnose',
+  '/srv/maintenance/selftest',
+  '/srv/maintenance/selftest-suites',
+  '/srv/maintenance/seed-demo',
+  '/srv/maintenance/seed-real-data',
+  '/srv/maintenance/cleanup-test-data',
+  '/srv/maintenance/reset-bootstrap',
+  '/srv/maintenance/e2e-token',
+  '/srv/maintenance/purge-sessions',
+  '/debug/boot',
+];
+
+// Datos reales del negocio que la agenda pública debe seguir sirviendo.
+const REAL_WEEK = { from: '2026-12-14', to: '2026-12-19' };
+const REAL_SERVICES = 6;
+const REAL_EMPLOYEES = ['Mirna', 'Melisa', 'Naty', 'Tony'];
+
+const results = [];
+let failures = 0;
+
+async function probe(target, init) {
+  const started = Date.now();
+  try {
+    const res = await fetch(target, init);
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch (_) {
+      json = null;
+    }
+    return { status: res.status, headers: Object.fromEntries(res.headers.entries()), text, json, ms: Date.now() - started };
+  } catch (err) {
+    return { status: 0, headers: {}, text: '', json: null, error: err.message, ms: Date.now() - started };
+  }
+}
+
+async function check(name, fn) {
+  try {
+    const note = await fn();
+    results.push({ name, status: 'PASS', note: note ?? null });
+    console.log(`✔ ${name}${note ? ` — ${note}` : ''}`);
+  } catch (err) {
+    failures += 1;
+    results.push({ name, status: 'FAIL', error: err.message });
+    console.log(`✘ ${name} — ERRO: ${err.message}`);
+  }
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function assertEqual(actual, expected, message) {
+  if (actual !== expected) throw new Error(`${message}: esperado=${JSON.stringify(expected)} obtenido=${JSON.stringify(actual)}`);
+}
+
+const startedAt = Date.now();
+
+await check('Rotas temporais de manutenção retiradas (404, também com chave)', async () => {
+  const detail = [];
+  for (const route of RETIRED) {
+    // Con y sin clave de mantenimiento: la ruta no existe, así que la clave es irrelevante.
+    const plain = await probe(`${BASE}${route}`);
+    const keyed = await probe(`${BASE}${route}?key=chave-qualquer`, { headers: { 'x-maintenance-key': 'chave-qualquer' } });
+    assertEqual(plain.status, 404, `${route} sem chave`);
+    assertEqual(keyed.status, 404, `${route} com chave`);
+    detail.push(`${route}→404`);
+  }
+  return `${RETIRED.length} rotas → 404 com e sem chave`;
+});
+
+await check('Nenhuma rota temporal devolve informação interna (500/stack/variáveis)', async () => {
+  const leaks = [];
+  for (const route of RETIRED) {
+    const res = await probe(`${BASE}${route}`);
+    const body = res.text || '';
+    if (/DATABASE_URL|SESSION_PEPPER|MAINTENANCE_SECRET|ADMIN_BOOTSTRAP_TOKEN/.test(body)) leaks.push(`${route}: nomes de variáveis`);
+    if (/at .*\.js:\d+:\d+/.test(body)) leaks.push(`${route}: stack`);
+    if (res.status >= 500) leaks.push(`${route}: HTTP ${res.status}`);
+  }
+  assert(leaks.length === 0, `fuga de informação interna: ${leaks.join('; ')}`);
+  return 'nenhum 5xx, nenhum stack, nenhum nome de variável de ambiente';
+});
+
+await check('Índice de endpoints não anuncia manutenção nem o prefixo /srv', async () => {
+  const res = await probe(`${BASE}/`);
+  assertEqual(res.status, 200, 'GET /');
+  const body = JSON.stringify(res.json ?? res.text);
+  assert(!body.includes('maintenance'), 'o índice ainda anuncia "maintenance"');
+  assert(!body.includes('/srv'), 'o índice ainda anuncia o prefixo /srv');
+  assert(!body.includes('selftest'), 'o índice ainda anuncia "selftest"');
+  assert(body.includes('/api/calendar'), 'o índice deixou de anunciar a API pública');
+  return 'índice só anuncia /api/*';
+});
+
+await check('Saúde da API: 200, base configurada e nenhum ambiente em falta', async () => {
+  const res = await probe(`${BASE}/api/health`);
+  assertEqual(res.status, 200, 'GET /api/health');
+  assert(res.json?.ok === true, 'health.ok !== true');
+  assert(res.json?.database_configured === true, 'database_configured !== true');
+  assert(Array.isArray(res.json?.missing_env) && res.json.missing_env.length === 0,
+    `missing_env deveria estar vazio: ${JSON.stringify(res.json?.missing_env)}`);
+  return `ok=true · database_configured=true · missing_env=[] (MAINTENANCE_SECRET já não é exigido)`;
+});
+
+await check('Agenda pública operativa com os dados reais do proprietário', async () => {
+  const res = await probe(`${BASE}/api/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`);
+  assertEqual(res.status, 200, 'GET /api/calendar');
+  assertEqual(res.json?.count, REAL_SERVICES, 'serviços na semana real');
+  const protectedCount = (res.json.tasks || []).filter((t) => t.protected_date).length;
+  assertEqual(protectedCount, REAL_SERVICES, 'serviços protegidos');
+  const withTime = (res.json.tasks || []).filter((t) => t.start_time || t.end_time).length;
+  assertEqual(withTime, 0, 'serviços com horário inventado');
+  const labels = new Set((res.json.tasks || []).map((t) => t.title));
+  assert(labels.has('Serviço fixo'), 'a etiqueta pública "Serviço fixo" não aparece');
+  const employees = await probe(`${BASE}/api/employees`);
+  assertEqual(employees.status, 200, 'GET /api/employees');
+  const names = (employees.json?.employees || []).filter((e) => e.active).map((e) => e.name).sort();
+  assertEqual(JSON.stringify(names), JSON.stringify([...REAL_EMPLOYEES].sort()), 'funcionários reais');
+  return `${REAL_SERVICES} serviços reais (todos protegidos, nenhum com horário inventado) · funcionários: ${names.join(', ')}`;
+});
+
+await check('Disponibilidade pública: jornada não informada nunca aparece como livre', async () => {
+  const res = await probe(`${BASE}/api/availability?from=${REAL_WEEK.from}&to=2026-12-16`);
+  assertEqual(res.status, 200, 'GET /api/availability');
+  assertEqual(res.json?.mode, 'publico', 'modo da grelha pública');
+  const entries = res.json?.employees || [];
+  assertEqual(entries.length, REAL_EMPLOYEES.length, 'funcionários na grelha');
+  const unknownHours = entries.filter((e) => e.hours_known === false).length;
+  assertEqual(unknownHours, entries.length, 'funcionários sem jornada informada');
+  const free = entries.flatMap((e) => (e.days || []).flatMap((d) => d.free || []));
+  assertEqual(free.length, 0, 'janelas livres inventadas para jornada desconhecida');
+  const statuses = new Set(entries.flatMap((e) => (e.days || []).map((d) => d.status)));
+  assert(statuses.has('desconhecida'), 'nenhum dia marcado como "desconhecida"');
+  assert(!statuses.has('livre'), 'algum dia aparece como "livre" sem jornada informada');
+  assertEqual(res.json?.summary?.livre, 0, 'sumário com dias livres');
+  return `${entries.length} funcionários · horas conhecidas=false · 0 janelas livres · status=${[...statuses].join(',')} · summary.livre=0`;
+});
+
+await check('Escrita anónima rejeitada e sessão inexistente', async () => {
+  const writes = [
+    ['POST', '/api/admin/tasks', { title: '[E2E-SURFACE] Não deve existir' }],
+    ['POST', '/api/admin/employees', { name: '[E2E-SURFACE] Não deve existir' }],
+    ['PATCH', '/api/admin/tasks/1', { title: '[E2E-SURFACE] Alterado' }],
+    ['DELETE', '/api/admin/tasks/1', null],
+    ['GET', '/api/admin/audit', null],
+  ];
+  const detail = [];
+  for (const [method, route, body] of writes) {
+    const res = await probe(`${BASE}${route}`, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    assert([401, 404, 405].includes(res.status), `${method} ${route} → ${res.status} (esperado 401/404/405)`);
+    detail.push(`${method} ${route.replace('/api', '')}→${res.status}`);
+  }
+  const calendar = await probe(`${BASE}/api/calendar?${new URLSearchParams({ from: '2026-12-01', to: '2026-12-31' })}`);
+  assert(!(calendar.text || '').includes('[E2E-SURFACE]'), 'a tentativa de escrita ficou persistida');
+  return `${detail.join(' · ')} · nada persistido`;
+});
+
+const ARTIFACTS = path.resolve('tests/e2e/artifacts');
+fs.mkdirSync(ARTIFACTS, { recursive: true });
+const report = {
+  summary: {
+    suite: 'retired-surface',
+    total: results.length,
+    pass: results.filter((r) => r.status === 'PASS').length,
+    fail: failures,
+    duration_ms: Date.now() - startedAt,
+    base: BASE,
+    finished_at: new Date().toISOString(),
+  },
+  results,
+};
+fs.writeFileSync(path.join(ARTIFACTS, 'surface-report.json'), JSON.stringify(report, null, 2));
+console.log('\n=== SUPERFÍCIE PÚBLICA ===');
+console.log(JSON.stringify(report.summary, null, 2));
+if (failures > 0) process.exitCode = 1;

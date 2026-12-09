@@ -351,10 +351,18 @@ async function init() {
 
   if (getSession()) {
     enterAdmin();
-  } else if (globalThis.location.hash === '#admin') {
-    requireAuth();
-  } else {
-    showView('public');
+  } else if (dom.loginView.hidden) {
+    // A vista inicial só se decide enquanto o visitante ainda não abriu o acesso
+    // administrativo. Se ele clicou em "Admin" enquanto a configuração carregava,
+    // forçar `showView('public')` esconderia o formulário —e com ele a mensagem de
+    // erro de um login inválido— dentro de um antepassado com `hidden`; e chamar
+    // `requireAuth()` outra vez reconstruiria o formulário, perdendo o que já foi
+    // digitado. As duas coisas aconteceram de verdade (E2E de navegador).
+    if (globalThis.location.hash === '#admin' || globalThis.location.hash === '#login') {
+      requireAuth();
+    } else {
+      showView('public');
+    }
   }
 
   // Atualização automática da agenda pública (padrão: 60 s).

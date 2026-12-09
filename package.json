@@ -11,6 +11,7 @@
     "selftest": "node scripts/maintenance-cli.js selftest all",
     "cleanup:test-data": "node scripts/maintenance-cli.js cleanup --demo",
     "e2e:api": "node tests/e2e/api-suites.mjs",
+    "e2e:surface": "node tests/e2e/retired-surface.mjs",
     "e2e:browser": "node tests/e2e/browser.mjs"
   },
   "engines": {

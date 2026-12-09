@@ -19,9 +19,25 @@ const WANTED = (process.env.FAXINA_E2E_TARGETS || 'all').split(',').map((x) => x
 const TARGETS = WANTED.length === 0 || WANTED.includes('all')
   ? ALL_TARGETS
   : ALL_TARGETS.filter((t) => WANTED.includes(t.key));
-const DEMO_TITLE = '[DEMO] Limpeza — Centro';
-const DEMO_PRIVATE_TITLE = '[DEMO] Limpeza — Trindade';
+// Dados REAIS do negócio, os mesmos que as suítes de servidor verificam
+// (s5_cleanup/s6_protected): 6 compromissos fixos e protegidos de 14 a 19/12/2026,
+// sem horário confirmado e sem responsáveis atribuídos; títulos e endereços privados,
+// pelo que a agenda pública mostra a etiqueta genérica "Serviço fixo".
+//
+// Estes E2E são SOMENTE DE LEITURA: não semeiam nada (as rotas /srv/maintenance/*
+// foram retiradas antes do release) nem tocam na conta real do proprietário. Verificam
+// que a interface pública mostra exactamente o que a API pública devolve.
+const REAL_WEEK = { from: '2026-12-14', to: '2026-12-19' };
+const REAL_DAY = '2026-12-14';
+const REAL_SERVICES = 6;
+const REAL_LABEL = 'Serviço fixo';
 const PRIVATE_ADDRESS = 'Rua Privada 123';
+// Nomes de clientes que nunca podem aparecer na agenda pública. "Fer" fica de fora de
+// propósito: é substring de palavras legítimas da interface.
+const CLIENT_NAMES = ['Vanderlei', 'Valquíria', 'Luana', 'Beth Lehr', 'Nathalia', 'Eliza'];
+// A API pública limita o período a 400 dias; pedir mais devolve 422 e um teste que só
+// procura uma string nesse corpo passaria sem verificar nada.
+const PUBLIC_RANGE = 'from=2026-12-01&to=2026-12-31';
 
 /**
  * Perfiles de EMULACIÓN (Playwright + Chromium headless).
@@ -87,6 +103,62 @@ async function shot(page, file) {
 async function gotoApp(page, base) {
   await page.goto(`${base}?cb=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForSelector('.topbar', { timeout: 20000 });
+}
+
+/**
+ * Espera que a agenda pública volte a carregar o período que contém `iso`.
+ *
+ * `waitForTimeout` foi a causa de falsos negativos: as afirmações corriam antes de a
+ * vista ter pintado os dados novos. Aqui espera-se pela resposta real de
+ * `GET /api/calendar` cujo intervalo contém a data pedida e, só depois, pelo estado
+ * "Conectado" —ou seja, por render terminado.
+ */
+async function waitPublicReload(page, iso, action) {
+  const response = page.waitForResponse(
+    (res) => {
+      if (!res.url().includes('/api/calendar') || res.status() !== 200) return false;
+      const params = new URL(res.url()).searchParams;
+      const from = params.get('from');
+      const to = params.get('to');
+      return Boolean(from && to && from <= iso && iso <= to);
+    },
+    { timeout: 30000 },
+  );
+  await action();
+  await response;
+  await page.waitForFunction(
+    () => {
+      const pill = document.querySelector('#status-conexao');
+      return Boolean(pill && pill.className.includes('pill--ok'));
+    },
+    null,
+    { timeout: 30000 },
+  );
+}
+
+async function gotoDate(page, iso) {
+  await page.waitForSelector('#input-data', { timeout: 20000 });
+  await waitPublicReload(page, iso, async () => {
+    await page.fill('#input-data', iso);
+    await page.dispatchEvent('#input-data', 'change');
+  });
+}
+
+/** Convierte `#rrggbb` (lo que devuelve la API) en `rgb(r, g, b)` (lo que computa el navegador). */
+function rgbOf(hex) {
+  const match = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
+  if (!match) return null;
+  const int = parseInt(match[1], 16);
+  return `rgb(${(int >> 16) & 255}, ${(int >> 8) & 255}, ${int & 255})`;
+}
+
+async function gotoView(page, view) {
+  await page.locator(`.seg__btn[data-view="${view}"]`).click();
+  const selector = view === 'week' ? '.week__day'
+    : view === 'month' ? '.month__grid'
+      : view === 'availability' ? '.avail'
+        : '.cal-head';
+  await page.waitForSelector(selector, { timeout: 20000 });
 }
 
 async function waitForConnected(page) {
@@ -172,9 +244,13 @@ async function main() {
         keys: Object.keys(localStorage),
       }));
       if (stored.token) throw new Error('hay un token de sesión guardado en el navegador público');
-      const count = await page.locator('.task-card__title', { hasText: DEMO_TITLE }).count();
-      if (count === 0) throw new Error('la tarea creada por administración no aparece en esta segunda sesión independiente');
-      return `contexto nuevo: ${cookies.length} cookie(s), 0 de autenticación, token=${stored.token ?? 'null'} · tarea visible ${count}×`;
+      await gotoView(page, 'week');
+      await gotoDate(page, REAL_WEEK.from);
+      const visible = await page.locator('.week__day .mini-task').count();
+      if (visible === 0) throw new Error('los servicios reales creados por el administrador no aparecen en esta segunda sesión independiente');
+      const api = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
+      if (visible !== api.count) throw new Error(`la vista pública mostra ${visible} serviço(s) e a API devolve ${api.count}`);
+      return `contexto nuevo: ${cookies.length} cookie(s), 0 de autenticación, token=${stored.token ?? 'null'} · ${visible} serviço(s) real(is) do proprietário visível(is), os mesmos ${api.count} da API pública`;
     });
 
     await check(browser, target, 'desktop', 'Funcionarios/visitantes no pueden modificar datos (solo lectura)', async (page) => {
@@ -220,7 +296,11 @@ async function main() {
           throw new Error(`escritura anónima aceptada: ${method} ${url} → ${res.status} ${res.text}`);
         }
       }
-      const after = await (await fetch(`${API}/calendar?from=2000-01-01&to=2100-01-01`)).text();
+      // Rango válido: la API pública limita el período a 400 días y un 422 haría
+      // pasar este canario sin comprobar nada.
+      const afterRes = await fetch(`${API}/calendar?${PUBLIC_RANGE}`);
+      if (afterRes.status !== 200) throw new Error(`a API pública devolveu ${afterRes.status} para um período válido`);
+      const after = await afterRes.text();
       if (after.includes('[E2E-BROWSER]')) throw new Error('el intento de escritura anónima quedó persistido en el calendario público');
       const emp = await (await fetch(`${API}/employees`)).text();
       if (emp.includes('[E2E-BROWSER]')) throw new Error('el intento de escritura anónima quedó persistido en funcionarios');
@@ -231,29 +311,55 @@ async function main() {
     await check(browser, target, 'desktop', 'Tarefa criada pelo administrador aparece no calendário público (outro dispositivo)', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      const found = await page.locator('.task-card__title', { hasText: DEMO_TITLE }).first();
-      if ((await page.locator('.task-card__title', { hasText: DEMO_TITLE }).count()) === 0) {
+      await gotoView(page, 'day');
+      await gotoDate(page, REAL_DAY);
+      const titles = page.locator('.task-card__title');
+      if ((await titles.count()) === 0) {
         const body = await page.textContent('body');
-        throw new Error(`tarefa demo ausente na vista Dia. Conteúdo: ${body.slice(0, 200)}`);
+        throw new Error(`nenhum serviço real em ${REAL_DAY} na vista Dia. Conteúdo: ${body.slice(0, 200)}`);
       }
+      const found = titles.first();
+      const text = (await found.textContent()).replace(/\s+/g, ' ').trim();
+      if (!text.includes(REAL_LABEL)) throw new Error(`a agenda pública não usa a etiqueta genérica no lugar do título privado: "${text}"`);
+      const leaked = CLIENT_NAMES.filter((name) => text.includes(name));
+      if (leaked.length) throw new Error(`título privado exposto na agenda pública: ${leaked.join(', ')}`);
       await found.scrollIntoViewIfNeeded();
       await shot(page, `${target.key}-desktop-day.png`);
-      const text = await page.textContent('.task-card', { timeout: 5000 }).catch(() => '');
-      return `vista Dia mostra "${DEMO_TITLE}"`;
+      return `vista Dia de ${REAL_DAY} mostra "${text}" (título privado substituído pela etiqueta pública)`;
     });
 
     await check(browser, target, 'desktop', 'Horários e responsáveis com cor de identificação são exibidos', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      const card = page.locator('.task-card').filter({ hasText: DEMO_TITLE }).first();
-      if ((await page.locator('.task-card').filter({ hasText: DEMO_TITLE }).count()) === 0) throw new Error('cartão da tarefa demo não encontrado');
-      const time = await card.locator('.task-card__time').textContent();
-      if (!/\d{2}:\d{2}\s*–\s*\d{2}:\d{2}/.test(time)) throw new Error(`horário inesperado: ${time}`);
+      await gotoView(page, 'day');
+      await gotoDate(page, REAL_DAY);
+      const card = page.locator('.task-card').first();
+      if ((await page.locator('.task-card').count()) === 0) throw new Error(`nenhum cartão real em ${REAL_DAY}`);
+      const time = (await card.locator('.task-card__time').textContent()).replace(/\s+/g, ' ').trim();
+      // Os compromissos reais não têm horário confirmado: a agenda pública tem de
+      // dizê-lo, nunca inventar uma hora (regra: não inventar horários).
+      if (!/a confirmar/i.test(time)) throw new Error(`um serviço sem horário confirmado deveria dizer "a confirmar": "${time}"`);
+      if (/\d{2}:\d{2}/.test(time)) throw new Error(`horário inventado para um serviço sem hora confirmada: "${time}"`);
+      const pending = await card.locator('[data-pending="responsaveis"]').count();
+      if (pending !== 1) throw new Error(`o cartão deveria indicar responsáveis a confirmar (encontrados: ${pending})`);
       const people = await card.locator('.person').count();
-      if (people < 1) throw new Error('nenhum responsável exibido');
-      const dotColor = await card.locator('.person__dot').first().evaluate((node) => globalThis.getComputedStyle(node).backgroundColor);
-      if (!dotColor || dotColor === 'rgba(0, 0, 0, 0)') throw new Error(`cor do responsável ausente: ${dotColor}`);
-      return `${time.trim()} | ${people} responsável(is) | cor ${dotColor}`;
+      if (people !== 0) throw new Error(`o cartão público atribui ${people} responsável(is) a um serviço sem atribuição`);
+      // Cores de identificação: as mesmas que a API pública devolve para os 4 reais.
+      const api = await (await fetch(`${API}/employees`)).json();
+      const expected = (api.employees || []).filter((e) => e.active);
+      if (expected.length !== 4) throw new Error(`a API pública deveria devolver os 4 funcionários reais: ${expected.length}`);
+      const painted = await page.$$eval('#chips-funcionarios .chip', (nodes) => nodes.map((node) => ({
+        name: node.textContent.replace(/\s+/g, ' ').trim(),
+        color: globalThis.getComputedStyle(node.querySelector('.chip__dot')).backgroundColor,
+      })));
+      const missing = expected.filter((e) => !painted.some((chip) => chip.name.includes(e.name)));
+      if (missing.length) throw new Error(`funcionários reais sem chip de cor: ${missing.map((m) => m.name).join(', ')}`);
+      const colorless = painted.filter((chip) => !chip.color || chip.color === 'rgba(0, 0, 0, 0)');
+      if (colorless.length) throw new Error(`chip sem cor de identificação: ${colorless.map((c) => c.name).join(', ')}`);
+      const distinct = new Set(painted.map((chip) => chip.color));
+      if (distinct.size !== painted.length) throw new Error(`cores repetidas entre funcionários: ${painted.map((c) => c.color).join(', ')}`);
+      await shot(page, `${target.key}-desktop-cores.png`);
+      return `cartão real: "${time}" · responsáveis a confirmar (0 atribuídos) · ${painted.length} funcionários com cor distinta ${[...distinct].join(', ')}`;
     });
 
     await check(browser, target, 'desktop', 'Endereço privado não é exposto na agenda pública', async (page) => {
@@ -261,13 +367,21 @@ async function main() {
       await waitForConnected(page);
       await page.locator('.seg__btn[data-view="month"]').click();
       await page.waitForSelector('.month__grid', { timeout: 15000 });
-      const res = await fetch(`${API}/calendar?from=2000-01-01&to=2100-01-01`);
-      const text = await res.text();
+      const res = await fetch(`${API}/calendar?${PUBLIC_RANGE}`);
+      if (res.status !== 200) throw new Error(`a API pública devolveu ${res.status} para um período válido`);
+      const data = await res.json();
+      const text = JSON.stringify(data);
       if (text.includes(PRIVATE_ADDRESS)) throw new Error('endereço privado vazou na API pública');
+      const withLocation = (data.tasks || []).filter((t) => t.location && String(t.location).trim() !== '');
+      if (withLocation.length) throw new Error(`a API pública devolve localizações de serviços privados: ${withLocation.map((t) => t.id).join(',')}`);
+      const privateFlags = (data.tasks || []).filter((t) => t.location_public === false).length;
+      if (privateFlags === 0) throw new Error('nenhum serviço real marcado como local privado: a verificação não prova nada');
       const body = await page.textContent('body');
       if (body.includes(PRIVATE_ADDRESS)) throw new Error('endereço privado renderizado na página');
-      const privateTask = await page.locator('.month__chip', { hasText: DEMO_PRIVATE_TITLE }).count();
-      return `sem "${PRIVATE_ADDRESS}"; tarefa com local privado presente=${privateTask >= 0}`;
+      const leaked = CLIENT_NAMES.filter((name) => body.includes(name));
+      if (leaked.length) throw new Error(`nomes de clientes expostos na agenda pública: ${leaked.join(', ')}`);
+      const places = await page.locator('.task-card__place, .month__cell .task-card__place').count();
+      return `sem "${PRIVATE_ADDRESS}" · ${data.count} tarefa(s) pública(s) · ${privateFlags} com local privado omitido · ${places} bloco(s) de endereço pintado(s) · nenhum nome de cliente`;
     });
 
     /* ------------------------------------------------------------- vistas */
@@ -278,9 +392,24 @@ async function main() {
       await page.waitForSelector('.week__day', { timeout: 15000 });
       const days = await page.locator('.week__day').count();
       if (days !== 7) throw new Error(`dias na semana: ${days}`);
-      const withDemo = await page.locator('.week__day').filter({ hasText: DEMO_TITLE }).count();
+      // Semana real (14 a 19/12/2026): un serviço por día, agrupados por día.
+      await gotoDate(page, REAL_WEEK.from);
+      await page.waitForSelector('.week__day .mini-task', { timeout: 20000 });
+      const perDay = await page.$$eval('.week__day', (nodes) => nodes.map((node) => ({
+        name: node.querySelector('.week__day-name')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        counter: Number(node.querySelector('.week__day-count')?.textContent || 0),
+        cards: node.querySelectorAll('.mini-task').length,
+      })));
+      const total = perDay.reduce((sum, day) => sum + day.cards, 0);
+      if (total !== REAL_SERVICES) throw new Error(`serviços na semana real: ${total}, esperados ${REAL_SERVICES}`);
+      const withTasks = perDay.filter((day) => day.cards > 0);
+      if (withTasks.length !== REAL_SERVICES) throw new Error(`dias com serviço: ${withTasks.length}, esperados ${REAL_SERVICES} (um por dia, 14 a 19/12)`);
+      const mismatch = perDay.filter((day) => day.counter !== day.cards);
+      if (mismatch.length) throw new Error(`o contador do cabeçalho não bate com os cartões pintados: ${JSON.stringify(mismatch)}`);
+      const api = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
+      if (api.count !== total) throw new Error(`a API devolve ${api.count} serviço(s) e a vista agrupa ${total}`);
       await shot(page, `${target.key}-desktop-week.png`);
-      return `7 colunas de dia; tarefa demo em ${withDemo} dia(s)`;
+      return `7 colunas · ${total} serviço(s) real(is) em ${withTasks.length} dia(s) · contadores ${perDay.map((d) => d.counter).join('/')} · API ${api.count}`;
     });
 
     await check(browser, target, 'desktop', 'Vista Mês renderiza a grade mensal real (42 células)', async (page) => {
@@ -301,98 +430,185 @@ async function main() {
     await check(browser, target, 'desktop', 'Vista Dia mostra a agenda em ordem cronológica', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      const times = await page.$$eval('.task-card__time', (nodes) => nodes.map((n) => n.textContent.trim().slice(0, 5)));
-      const sorted = [...times].sort();
-      if (times.length > 1 && JSON.stringify(times) !== JSON.stringify(sorted)) {
-        throw new Error(`ordem incorreta: ${times.join(', ')}`);
+      const api = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
+      const byDate = new Map();
+      for (const task of api.tasks || []) byDate.set(task.date, (byDate.get(task.date) || 0) + 1);
+
+      // Vista Dia sobre un día real con servicio.
+      await gotoView(page, 'day');
+      await gotoDate(page, REAL_DAY);
+      await page.waitForSelector('.cal-head', { timeout: 20000 });
+      const head = await page.evaluate(() => ({
+        title: document.querySelector('.cal-head__title')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        meta: document.querySelector('.cal-head__meta')?.textContent.trim() || '',
+        times: [...document.querySelectorAll('.task-card__time')].map((n) => n.textContent.replace(/\s+/g, ' ').trim()),
+      }));
+      if (!/14/.test(head.title) || !/2026/.test(head.title)) throw new Error(`cabeçalho do dia inesperado: "${head.title}"`);
+      if (head.meta !== '1 tarefa(s)') throw new Error(`contador do dia: "${head.meta}", esperado "1 tarefa(s)"`);
+      if (head.times.length !== 1) throw new Error(`cartões pintados em ${REAL_DAY}: ${head.times.length}, esperado 1`);
+
+      // Un día real sin servicios muestra el estado vacío: nunca un hueco inventado.
+      const emptyDay = '2026-12-20';
+      await gotoDate(page, emptyDay);
+      const emptyText = await page.textContent('#view-publico');
+      if (!/Nenhuma tarefa agendada para este dia/i.test(emptyText)) {
+        throw new Error(`o dia ${emptyDay} não mostra o estado vazio: ${emptyText.replace(/\s+/g, ' ').slice(0, 160)}`);
       }
-      return `${times.length} tarefa(s) em ordem: ${times.join(', ') || 'vazio'}`;
+
+      // Orden cronológico real: la vista semanal coloca cada servicio en el día que
+      // indica la API, y los días aparecen en orden creciente.
+      await gotoView(page, 'week');
+      await gotoDate(page, REAL_WEEK.from);
+      await page.waitForSelector('.week__day .mini-task', { timeout: 20000 });
+      const weekDays = await page.$$eval('.week__day', (nodes) => nodes.map((node) => ({
+        label: node.querySelector('.week__day-name')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        cards: node.querySelectorAll('.mini-task').length,
+      })));
+      const dayNumbers = weekDays.map((d) => Number((d.label.match(/(\d{1,2})\/\d{1,2}/) || [])[1] || 0));
+      const ascending = [...dayNumbers].sort((a, b) => a - b);
+      if (JSON.stringify(dayNumbers) !== JSON.stringify(ascending)) {
+        throw new Error(`os dias da semana não estão em ordem cronológica: ${dayNumbers.join(', ')}`);
+      }
+      const perDay = weekDays.map((d, i) => {
+        const iso = `2026-12-${String(dayNumbers[i]).padStart(2, '0')}`;
+        return { iso, painted: d.cards, api: byDate.get(iso) || 0 };
+      });
+      const wrong = perDay.filter((row) => row.painted !== row.api);
+      if (wrong.length) throw new Error(`a vista não agrupa os serviços no dia que a API indica: ${JSON.stringify(wrong)}`);
+      await shot(page, `${target.key}-desktop-day.png`);
+      return `dia ${REAL_DAY}: "${head.meta}", 1 cartão · ${emptyDay}: estado vazio · semana em ordem ${dayNumbers.join('→')} com ${perDay.map((r) => r.painted).join('/')} serviço(s) por dia, igual à API`;
     });
 
     await check(browser, target, 'desktop', 'Botão Hoje volta para a data atual', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
+      const initial = await page.inputValue('#input-data');
+      const expected = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       await page.locator('#btn-seguinte').click();
-      await page.waitForTimeout(900);
+      // Espera determinista: el selector de fecha sólo cambia cuando la app repinta.
+      await page.waitForFunction((before) => document.querySelector('#input-data')?.value !== before, initial, { timeout: 20000 });
+      await waitForConnected(page);
       const after = await page.inputValue('#input-data');
       await page.locator('#btn-hoje').click();
-      await page.waitForTimeout(900);
+      await page.waitForFunction((today) => document.querySelector('#input-data')?.value === today, expected, { timeout: 20000 });
+      await waitForConnected(page);
       const now = await page.inputValue('#input-data');
-      const expected = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       if (now !== expected) throw new Error(`data após Hoje=${now}, esperado=${expected}`);
       if (after === now) throw new Error('navegação seguinte não alterou a data');
-      return `seguinte=${after} → hoje=${now}`;
+      return `inicial=${initial} → seguinte=${after} → hoje=${now}`;
     });
 
     await check(browser, target, 'desktop', 'Navegação anterior/seguinte e seletor de data atualizam o período', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      await page.locator('.seg__btn[data-view="month"]').click();
-      await page.waitForSelector('.month__grid');
-      const initial = await page.textContent('#rotulo-periodo');
+      await gotoView(page, 'month');
+      const initial = (await page.textContent('#rotulo-periodo')).trim();
       await page.locator('#btn-seguinte').click();
-      await page.waitForTimeout(800);
-      const next = await page.textContent('#rotulo-periodo');
+      await page.waitForFunction(
+        (before) => (document.querySelector('#rotulo-periodo')?.textContent || '').trim() !== before,
+        initial,
+        { timeout: 20000 },
+      );
+      const next = (await page.textContent('#rotulo-periodo')).trim();
       if (initial === next) throw new Error('rótulo do período não mudou');
       await page.locator('#btn-anterior').click();
-      await page.waitForTimeout(800);
-      const back = await page.textContent('#rotulo-periodo');
+      await page.waitForFunction(
+        (before) => (document.querySelector('#rotulo-periodo')?.textContent || '').trim() === before,
+        initial,
+        { timeout: 20000 },
+      );
+      const back = (await page.textContent('#rotulo-periodo')).trim();
       if (back !== initial) throw new Error(`voltar não restaurou o período: ${back} != ${initial}`);
-      await page.fill('#input-data', '2030-06-15');
-      await page.dispatchEvent('#input-data', 'change');
-      await page.waitForTimeout(1200);
-      const picked = await page.textContent('#rotulo-periodo');
+      // Salto largo con el selector de fecha: espera la respuesta real de la API.
+      await gotoDate(page, '2030-06-15');
+      const picked = (await page.textContent('#rotulo-periodo')).trim();
       if (!/2030/.test(picked)) throw new Error(`seletor de data não aplicado: ${picked}`);
-      return `${initial.trim()} → ${next.trim()} → ${picked.trim()}`;
+      return `${initial} → ${next} → ${back} → ${picked}`;
     });
 
     await check(browser, target, 'desktop', 'Filtro por funcionário restringe as tarefas exibidas', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      const options = await page.$$eval('#select-funcionario option', (nodes) => nodes.map((n) => ({ value: n.value, text: n.textContent })));
-      if (options.length < 2) throw new Error(`filtro sem funcionários: ${JSON.stringify(options)}`);
-      const targetOption = options.find((o) => o.value !== '');
-      await page.selectOption('#select-funcionario', targetOption.value);
-      await page.waitForTimeout(1500);
-      const filtered = await page.locator('.task-card, .week__day, .month__chip').count();
-      const res = await fetch(`${API}/calendar?from=2000-01-01&to=2100-01-01&employee_id=${targetOption.value}`);
-      const data = await res.json();
-      const foreign = await page.locator('.task-card__title', { hasText: DEMO_PRIVATE_TITLE }).count();
-      await page.selectOption('#select-funcionario', '');
-      await page.waitForTimeout(1200);
-      const unfiltered = await page.locator('.task-card, .week__chip, .month__chip').count();
-      return `filtro="${targetOption.text}" → API devolve ${data.count} tarefa(s); elementos renderizados=${filtered}; após limpar=${unfiltered}; demo privada visível=${foreign}`;
+      await gotoView(page, 'week');
+      await gotoDate(page, REAL_WEEK.from);
+      await page.waitForSelector('.week__day .mini-task', { timeout: 20000 });
+      const options = await page.$$eval('#select-funcionario option', (nodes) => nodes.map((n) => ({ value: n.value, text: n.textContent.trim() })));
+      const employees = options.filter((o) => o.value !== '');
+      if (employees.length !== 4) throw new Error(`o filtro deveria listar os 4 funcionários reais: ${JSON.stringify(options)}`);
+      const unfiltered = await page.locator('.week__day .mini-task').count();
+      if (unfiltered !== REAL_SERVICES) throw new Error(`sem filtro a semana deveria mostrar ${REAL_SERVICES} serviço(s): ${unfiltered}`);
+
+      // Nenhum dos 6 compromissos reais tem responsável confirmado: filtrar por um
+      // funcionário deve devolver zero, e a vista tem de coincidir com a API.
+      // (Regra: não inventar atribuições.)
+      const chosen = employees[0];
+      const expected = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}&employee_id=${chosen.value}`)).json();
+      await waitPublicReload(page, REAL_WEEK.from, () => page.selectOption('#select-funcionario', chosen.value));
+      const filtered = await page.locator('.week__day .mini-task').count();
+      if (filtered !== expected.count) throw new Error(`filtro="${chosen.text}": a vista mostra ${filtered} serviço(s) e a API devolve ${expected.count}`);
+
+      await waitPublicReload(page, REAL_WEEK.from, () => page.selectOption('#select-funcionario', ''));
+      const restored = await page.locator('.week__day .mini-task').count();
+      if (restored !== unfiltered) throw new Error(`limpar o filtro não restaurou a semana: ${restored} != ${unfiltered}`);
+      const viewText = await page.textContent('#view-publico');
+      const leaked = CLIENT_NAMES.filter((name) => viewText.includes(name));
+      if (leaked.length) throw new Error(`nomes de clientes expostos ao filtrar: ${leaked.join(', ')}`);
+      return `filtro lista os 4 funcionários reais · "${chosen.text}" → ${filtered} serviço(s) = ${expected.count} na API (sem responsáveis confirmados) · ao limpar volta a ${restored}`;
     });
 
     await check(browser, target, 'desktop', 'Chips de funcionário exibem a cor de identificação', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      const chips = await page.locator('#chips-funcionarios .chip').count();
-      if (chips < 1) throw new Error('nenhum chip de funcionário renderizado');
-      const color = await page.locator('#chips-funcionarios .chip__dot').first().evaluate((n) => globalThis.getComputedStyle(n).backgroundColor);
-      await page.locator('#chips-funcionarios .chip').first().click();
-      await page.waitForTimeout(1200);
+      const api = await (await fetch(`${API}/employees`)).json();
+      const expected = (api.employees || []).filter((e) => e.active);
+      if (expected.length !== 4) throw new Error(`a API deveria devolver os 4 funcionários reais: ${expected.length}`);
+      const painted = await page.$$eval('#chips-funcionarios .chip', (nodes) => nodes.map((node) => ({
+        name: node.textContent.replace(/\s+/g, ' ').trim(),
+        color: globalThis.getComputedStyle(node.querySelector('.chip__dot')).backgroundColor,
+      })));
+      if (painted.length !== expected.length) throw new Error(`chips pintados: ${painted.length}, funcionários reais: ${expected.length}`);
+      // La cor pintada tem de ser exactamente a que a API pública devolve.
+      const wrong = expected.filter((employee) => {
+        const chip = painted.find((c) => c.name.includes(employee.name));
+        return !chip || chip.color !== rgbOf(employee.color);
+      });
+      if (wrong.length) throw new Error(`chips que não coincidem com a API: ${JSON.stringify(wrong.map((w) => ({ name: w.name, api: w.color })))}`);
+      const current = await page.inputValue('#input-data');
+      await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip').first().click());
       const active = await page.locator('#chips-funcionarios .chip.is-active').count();
-      await page.locator('#chips-funcionarios .chip.is-active').first().click();
-      await page.waitForTimeout(900);
-      return `${chips} chip(s), cor ${color}, filtro por chip ativo=${active}`;
+      if (active !== 1) throw new Error(`chips ativos após o clique: ${active}, esperado 1`);
+      await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip.is-active').first().click());
+      const inactive = await page.locator('#chips-funcionarios .chip.is-active').count();
+      if (inactive !== 0) throw new Error(`clicar de novo não limpou o filtro: ${inactive} chip(s) ativos`);
+      return `${painted.length} chip(s) com a cor exacta da API (${painted.map((c) => c.color).join(', ')}) · o filtro ativa-se e limpa-se recarregando a agenda`;
     });
 
     await check(browser, target, 'desktop', 'Detalhe da tarefa abre em modal somente leitura', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      await page.locator('.task-card').filter({ hasText: DEMO_TITLE }).first().locator('button', { hasText: 'Detalhes' }).click();
-      await page.waitForSelector('.modal', { timeout: 10000 });
-      const text = await page.textContent('.modal');
-      if (!/Responsáveis/.test(text)) throw new Error('modal sem responsáveis');
-      if (!/Horário/.test(text)) throw new Error('modal sem horário');
+      await gotoView(page, 'day');
+      await gotoDate(page, REAL_DAY);
+      await page.locator('.task-card').first().locator('button', { hasText: 'Detalhes' }).click();
+      await page.waitForSelector('.modal', { timeout: 15000 });
+      const text = (await page.textContent('.modal')).replace(/\s+/g, ' ').trim();
+      if (!/Responsáveis:/.test(text)) throw new Error('modal sem a secção de responsáveis');
+      if (!/Horário:/.test(text)) throw new Error('modal sem horário');
+      if (!/Data:/.test(text)) throw new Error('modal sem data');
+      if (!/a confirmar/i.test(text)) throw new Error('o modal não diz que o horário está por confirmar');
+      if (!/Data protegida|compromisso fixo/i.test(text)) throw new Error('o modal não informa que a data é protegida');
+      if (!REAL_LABEL && !text.includes(REAL_LABEL)) throw new Error(`o modal não usa a etiqueta pública "${REAL_LABEL}"`);
+      if (/\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/.test(text)) throw new Error(`o modal inventa um horário para um serviço sem hora confirmada: ${text.slice(0, 160)}`);
+      const leaked = CLIENT_NAMES.filter((name) => text.includes(name));
+      if (leaked.length) throw new Error(`o modal público expõe nomes de clientes: ${leaked.join(', ')}`);
+      if (text.includes(PRIVATE_ADDRESS)) throw new Error('o modal público expõe um endereço privado');
       const inputs = await page.locator('.modal input, .modal textarea, .modal select').count();
+      if (inputs !== 0) throw new Error(`o modal público tem ${inputs} campo(s) editável(is): deveria ser somente leitura`);
       await shot(page, `${target.key}-desktop-modal.png`);
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(500);
+      await page.waitForFunction(() => document.querySelectorAll('.modal').length === 0, null, { timeout: 10000 });
       const closed = (await page.locator('.modal').count()) === 0;
       if (!closed) throw new Error('modal não fechou com Escape');
-      return `modal somente leitura (${inputs} campos editáveis), fecha com Escape`;
+      return `modal somente leitura (0 campos editáveis): data protegida, "${REAL_LABEL}", horário e responsáveis a confirmar; fecha com Escape`;
     });
 
     /* ------------------------------------------------------- segurança */
@@ -535,60 +751,81 @@ async function main() {
     await check(browser, target, 'desktop', 'Serviços fixos, extras e datas protegidas são diferenciados; nomes de clientes não vazam', async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
-      await page.locator('.seg__btn[data-view="month"]').click();
-      await page.waitForSelector('.month__grid', { timeout: 20000 });
+      await gotoView(page, 'month');
+      // Navegação explícita a Dezembro/2026: o check não pode depender de qual seja
+      // o mês visível no dia em que corre.
+      await gotoDate(page, REAL_DAY);
+      await page.waitForSelector('.month__grid .month__chip', { timeout: 20000 });
       const month = await page.evaluate(() => ({
         fixed: document.querySelectorAll('.month__chip--fixo').length,
         extra: document.querySelectorAll('.month__chip--extra').length,
         protected: document.querySelectorAll('.month__chip--protected').length,
+        chips: document.querySelectorAll('.month__chip').length,
         text: document.querySelector('#view-publico').textContent,
       }));
-      // Dezembro/2026 contém os compromissos reais (14 a 19) e os registros de demonstração.
-      if (month.fixed === 0) throw new Error('nenhum serviço fixo diferenciado na grade mensal');
-      if (month.protected === 0) throw new Error('nenhuma data protegida destacada na grade mensal');
-      const privateNames = ['Vanderlei', 'Valquíria', 'Luana', 'Beth Lehr', 'Nathalia'];
+      // Dezembro/2026 contém exactamente os 6 compromissos reais (14 a 19), todos
+      // fixos e protegidos. Não há serviços extra reais: a diferenciação de "extra"
+      // verifica-se na legenda (7 itens) e nas classes CSS, nunca inventando dados.
+      if (month.chips !== REAL_SERVICES) throw new Error(`chips na grade mensal: ${month.chips}, esperados ${REAL_SERVICES}`);
+      if (month.fixed !== REAL_SERVICES) throw new Error(`serviços fixos diferenciados: ${month.fixed}, esperados ${REAL_SERVICES}`);
+      if (month.protected !== REAL_SERVICES) throw new Error(`datas protegidas destacadas: ${month.protected}, esperadas ${REAL_SERVICES}`);
+      if (month.extra !== 0) throw new Error(`aparecem ${month.extra} serviço(s) extra que não existem nos dados reais`);
+      const privateNames = CLIENT_NAMES;
       const leaked = privateNames.filter((name) => month.text.includes(name));
       if (leaked.length) throw new Error(`nomes de clientes expostos na agenda pública: ${leaked.join(', ')}`);
       if (!/Serviço fixo/.test(month.text)) throw new Error('a etiqueta genérica "Serviço fixo" não aparece no lugar do título privado');
 
-      // Semana de 14 a 19/12/2026: cartões com cadeado e "Horário a confirmar".
-      await page.locator('.seg__btn[data-view="week"]').click();
-      await page.waitForSelector('.week__day', { timeout: 20000 });
-      await page.locator('#btn-seguinte').click();
-      await page.waitForSelector('.week__day', { timeout: 20000 });
+      // Semana de 14 a 19/12/2026: a vista semanal pinta mini-tarefas (não cartões),
+      // cada uma com o seu tipo de serviço, cadeado e "A confirmar".
+      await gotoView(page, 'week');
+      await gotoDate(page, REAL_WEEK.from);
+      await page.waitForSelector('.week__day .mini-task', { timeout: 20000 });
       const week = await page.evaluate(() => {
-        const cards = [...document.querySelectorAll('.task-card')];
+        const cards = [...document.querySelectorAll('.week__day .mini-task')];
+        const node = document.querySelector('.mini-task--fixo');
         return {
           total: cards.length,
           fixed: cards.filter((c) => c.dataset.kind === 'fixo').length,
           protected: cards.filter((c) => c.dataset.protected === 'true').length,
-          timePending: cards.filter((c) => c.dataset.timeConfirmed === 'false').length,
+          pending: cards.filter((c) => /a confirmar/i.test(c.textContent)).length,
           lockGlyphs: cards.filter((c) => c.textContent.includes('🔒')).length,
-          confirmText: cards.filter((c) => /confirmar/i.test(c.textContent)).length,
-          badges: document.querySelectorAll('.task-card .badge').length,
+          fixedColor: node ? globalThis.getComputedStyle(node).borderLeftColor : null,
           text: document.querySelector('#view-publico').textContent,
         };
       });
-      if (week.fixed === 0) throw new Error('a semana dos compromissos fixos não mostra cartões azuis (data-kind=fixo)');
-      if (week.protected === 0) throw new Error('nenhum cartão marcado como data protegida');
-      if (week.timePending === 0) throw new Error('os serviços sem horário informado não estão marcados como horário a confirmar');
-      if (week.lockGlyphs === 0) throw new Error('o cadeado não aparece nos serviços protegidos');
-      if (week.confirmText === 0) throw new Error('o rótulo "a confirmar" não aparece');
-      if (week.badges < week.total) throw new Error('há cartões sem insígnia de tipo de serviço');
+      if (week.total !== REAL_SERVICES) throw new Error(`serviços na semana: ${week.total}, esperados ${REAL_SERVICES}`);
+      if (week.fixed !== REAL_SERVICES) throw new Error(`mini-tarefas fixas (data-kind=fixo): ${week.fixed}, esperadas ${REAL_SERVICES}`);
+      if (week.protected !== REAL_SERVICES) throw new Error(`datas protegidas na semana: ${week.protected}, esperadas ${REAL_SERVICES}`);
+      if (week.pending !== REAL_SERVICES) throw new Error(`serviços marcados "a confirmar": ${week.pending}, esperados ${REAL_SERVICES}`);
+      if (week.lockGlyphs !== REAL_SERVICES) throw new Error(`cadeados na semana: ${week.lockGlyphs}, esperados ${REAL_SERVICES}`);
+      if (!week.fixedColor || week.fixedColor === 'rgba(0, 0, 0, 0)') throw new Error('o serviço fixo não tem cor de destaque na vista semanal');
       const weekLeak = privateNames.filter((name) => week.text.includes(name));
       if (weekLeak.length) throw new Error(`nomes de clientes expostos na vista semanal: ${weekLeak.join(', ')}`);
-      const fixedColor = await page.evaluate(() => {
-        const card = document.querySelector('.task-card--fixo');
-        return card ? globalThis.getComputedStyle(card).borderLeftColor : null;
+
+      // Vista Dia: insígnia de tipo, data protegida, horário por confirmar e cor.
+      await gotoView(page, 'day');
+      await gotoDate(page, REAL_DAY);
+      await page.waitForSelector('.task-card', { timeout: 20000 });
+      const day = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll('.task-card')];
+        return {
+          total: cards.length,
+          badges: cards.filter((c) => c.querySelector('.badge[data-kind="fixo"]')).length,
+          protected: cards.filter((c) => c.dataset.protected === 'true').length,
+          timePending: cards.filter((c) => c.dataset.timeConfirmed === 'false').length,
+          lockGlyphs: cards.filter((c) => c.textContent.includes('🔒')).length,
+          color: cards[0] ? globalThis.getComputedStyle(cards[0]).borderLeftColor : null,
+        };
       });
-      const extraColor = await page.evaluate(() => {
-        const card = document.querySelector('.task-card--extra, .mini-task--extra');
-        return card ? globalThis.getComputedStyle(card).borderLeftColor : null;
-      });
-      if (!fixedColor) throw new Error('não há cartão de serviço fixo para comparar a cor');
-      if (fixedColor === extraColor) throw new Error('serviço fixo e extra usam a mesma cor de destaque');
+      if (day.total !== 1) throw new Error(`serviços em ${REAL_DAY}: ${day.total}, esperado 1`);
+      if (day.badges !== day.total) throw new Error(`cartões sem insígnia de tipo de serviço: ${day.total - day.badges}`);
+      if (day.protected !== day.total) throw new Error('o cartão do dia não está marcado como data protegida');
+      if (day.timePending !== day.total) throw new Error('o cartão do dia não está marcado como horário por confirmar');
+      if (day.lockGlyphs !== day.total) throw new Error('o cadeado não aparece no cartão do dia');
+      if (!day.color || day.color === 'rgba(0, 0, 0, 0)') throw new Error('o cartão do serviço fixo não tem cor de destaque');
+      if (day.color !== week.fixedColor) throw new Error(`a cor do serviço fixo não é consistente entre vistas: dia=${day.color} semana=${week.fixedColor}`);
       await shot(page, `${target.key}-desktop-servicos.png`);
-      return `mês: fixos=${month.fixed} protegidos=${month.protected} · semana: cartões=${week.total} fixos=${week.fixed} protegidos=${week.protected} horário-a-confirmar=${week.timePending} 🔒=${week.lockGlyphs} · fixo=${fixedColor} extra=${extraColor || 'n/d'}`;
+      return `mês: ${month.chips} chips, ${month.fixed} fixos, ${month.protected} protegidos, 0 extra · semana: ${week.total} mini-tarefas (${week.fixed} fixas, ${week.protected} protegidas, ${week.pending} "a confirmar", ${week.lockGlyphs} 🔒) · dia: insígnia fixo + cadeado + horário a confirmar · cor fixo=${day.color} (igual nas duas vistas)`;
     });
 
     /* ------------------------------- responsivo: Android e iPhone (emulación) */
