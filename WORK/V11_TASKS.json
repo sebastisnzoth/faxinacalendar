@@ -1,0 +1,158 @@
+{
+  "version": "1.1",
+  "created_at": "2026-12-09T18:05:00Z",
+  "updated_at": "2026-12-09T18:05:00Z",
+  "branch": "arena/642e7e72-faxinacalendar",
+  "base": "f326bc6 (main, V1.0 publicada)",
+  "budget_usd": 0,
+  "statuses": ["PENDING", "IN_PROGRESS", "PASS", "FAIL", "BLOCKED"],
+  "tasks": [
+    {
+      "id": "T01",
+      "title": "Rama de desarrollo V1.1 + gestión persistente en WORK/",
+      "area": "devops",
+      "status": "IN_PROGRESS",
+      "evidence": "rama de sesión = arena/642e7e72-faxinacalendar (el entorno prohíbe crear/cambiar a otra rama); contenido idéntico a main f326bc6, commits V1.1 encima"
+    },
+    {
+      "id": "T02",
+      "title": "Backend: indicadores operativos reales (Serviços hoje, Sem responsável, Pendências, Horários livres confirmados)",
+      "area": "backend",
+      "status": "PENDING",
+      "acceptance": "GET /api/admin/indicators devuelve los 4 contadores desde datos reales + atajo (filtros) para cada uno"
+    },
+    {
+      "id": "T03",
+      "title": "Backend: filtros de agenda (unassigned, client_id, rango, tipo) en GET /api/admin/tasks",
+      "area": "backend",
+      "status": "PENDING",
+      "acceptance": "unassigned=true devuelve sólo servicios sin responsable; client_id filtra por cliente"
+    },
+    {
+      "id": "T04",
+      "title": "Backend: acción administrativa para separar servicios agrupados (split) sin tocar los datos reales",
+      "area": "backend",
+      "status": "PENDING",
+      "acceptance": "POST /api/admin/tasks/:id/split crea un servicio nuevo con uno de los clientes agrupados, lo desvincula del original, audita task.split y exige que el original conserve al menos un cliente"
+    },
+    {
+      "id": "T05",
+      "title": "Backend: asignar responsables en fecha protegida NO exige desbloqueo; conflicto horario verificado antes de confirmar",
+      "area": "backend",
+      "status": "PENDING",
+      "acceptance": "PATCH /api/admin/tasks/:id con sólo employee_ids sobre tarea protegida → 200 sin confirm_unlock; con horario solapado → 409 salvo ignore_conflicts"
+    },
+    {
+      "id": "T06",
+      "title": "Frontend: estructura e identidad visual mobile-first, título 'Agenda de Faxinas'",
+      "area": "ux",
+      "status": "PENDING",
+      "acceptance": "index.html + app.css nuevos; azul/laranja/amarelo/verde/vermelho/cinza; botones ≥44px; sin textos técnicos; pt-BR"
+    },
+    {
+      "id": "T07",
+      "title": "Frontend: agenda semanal por fecha (segunda a domingo) con clientes, horarios y responsables",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "vista semanal por defecto, semana lunes-domingo, navegación mensal y acceso rápido a día"
+    },
+    {
+      "id": "T08",
+      "title": "Frontend: agenda semanal por funcionário (4 filas reales) con ocupado/libre confirmado/ausencias/conflitos/jornada desconhecida",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "modo 'Por funcionário' con 4 filas; en móvil tarjetas agrupadas por funcionario y fecha sin scroll horizontal; disponibilidad desconocida nunca aparece como libre"
+    },
+    {
+      "id": "T09",
+      "title": "Frontend: tarjeta administrativa (cliente, data, horário, responsáveis, tipo, estado) con botones Atribuir / Alterar horário / Editar",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "cada cliente agrupado se muestra diferenciado; estados visíveis (Sem responsável ⚠, Horário a confirmar, 🔒 Serviço fixo)"
+    },
+    {
+      "id": "T10",
+      "title": "Frontend: asignación directa con casillas (agregar/cambiar/retirar), guardado en Neon, actualización inmediata y validación de conflitos",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "selector múltiple con Mirna/Melisa/Naty/Tony desde la tarjeta; si el horario no está definido, permite asignar avisando que la validación horaria queda pendiente; no exige desbloquear fecha protegida"
+    },
+    {
+      "id": "T11",
+      "title": "Frontend: navegación simplificada (Agenda, Funcionários, Clientes, Pendências, Configurações) y login abre Agenda directamente",
+      "area": "ux",
+      "status": "PENDING",
+      "acceptance": "5 módulos; funcionalidades avanzadas integradas; sin paneles técnicos ni pantallas intermedias"
+    },
+    {
+      "id": "T12",
+      "title": "Frontend: 4 indicadores clicables + filtro específico 'Sem responsável'",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "cada indicador abre el listado filtrado correspondiente con datos reales"
+    },
+    {
+      "id": "T13",
+      "title": "Frontend: '+ Novo agendamento' y '+ Agendar' por día, con formulário completo y criação de pendência cuando no hay fecha/horario",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "campos Cliente/Data/Horário inicial/Horário final/Responsáveis/Fixo ou extra/Observações; recurrencia en sección desplegable, desactivada por defecto"
+    },
+    {
+      "id": "T14",
+      "title": "Frontend: mover pendência al calendario eligiendo fecha y horario disponible",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "acción 'Agendar' en cada pendência con sugerencia de huecos libres confirmados; usa POST /api/admin/requests/:id/convert"
+    },
+    {
+      "id": "T15",
+      "title": "Frontend: calendario público con 'Selecione seu nome' (Todos | Mirna | Melisa | Naty | Tony) sin login y sin escritura",
+      "area": "frontend",
+      "status": "PENDING",
+      "acceptance": "filtro por empleado visible al entrar; sólo información autorizada (nombres de clientes y direcciones protegidos)"
+    },
+    {
+      "id": "T16",
+      "title": "Frontend: acceso directo a la próxima fecha con servicios y fin de las pantallas vacías engañosas",
+      "area": "ux",
+      "status": "PENDING",
+      "acceptance": "cuando la fecha actual no tiene actividad se ofrece 'Próximo serviço: <data>' y el estado vacío explica que hay servicios en otras fechas"
+    },
+    {
+      "id": "T17",
+      "title": "Preparar recurrencia anual sin activar frecuencia alguna hasta confirmar el significado de 'anuales'",
+      "area": "datos",
+      "status": "PENDING",
+      "acceptance": "UI avanzada lista (semanal/mensal/anual + fim), recurrence_confirmed=false en todos los datos reales, documentación de la duda pendiente"
+    },
+    {
+      "id": "T18",
+      "title": "Pruebas de servidor: suítes nuevas (asignación, indicadores, split, agenda) + regresión de las 13 suítes existentes",
+      "area": "qa",
+      "status": "PENDING",
+      "acceptance": "todas en PASS con datos temporales aislados; cuenta real del propietario intacta"
+    },
+    {
+      "id": "T19",
+      "title": "Pruebas de navegador: los 30 puntos obligatorios + responsive Android/iPhone/tablet/escritorio + capturas reales",
+      "area": "qa",
+      "status": "PENDING",
+      "acceptance": "60+ checks en PASS en GitHub Actions y capturas publicadas en WORK/screenshots/"
+    },
+    {
+      "id": "T20",
+      "title": "Publicación: diff, seguridad, integridad Neon, PR, Actions, merge a main, Pages, Vercel, pruebas post-publicación, tag v1.1.0",
+      "area": "devops",
+      "status": "PENDING",
+      "acceptance": "ambas URLs públicas verificadas y etiqueta v1.1.0 creada"
+    },
+    {
+      "id": "T21",
+      "title": "Informe final: URLs, estado administrativo, capturas reales, Neon, contadores, pruebas, commits, PR, Actions, Vercel, costos, bloqueos",
+      "area": "auditoria",
+      "status": "PENDING",
+      "acceptance": "WORK/V11_RELEASE_REPORT.md + comentario en el PR"
+    }
+  ]
+}

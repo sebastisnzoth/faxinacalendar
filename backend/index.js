@@ -7,7 +7,7 @@ const auth = require('../lib/auth');
 const validate = require('../lib/validate');
 const { HttpError, applyCors, readBody, sendJson, clientIp } = require('../lib/http');
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 /* ------------------------------------------------------------- utilidades */
 
@@ -174,6 +174,13 @@ async function handle(req, res, url) {
 
   /* ----------------------------------------------------------- admin */
 
+  /* V1.1 — indicadores operativos: cada número abre exactamente los registros que cuenta. */
+  if (route === '/admin/indicators' && method === 'GET') {
+    await auth.requireAdmin(req);
+    const date = query.get('date') ? validate.date(query.get('date'), 'date') : undefined;
+    return respond(req, res, url, 200, await repo.indicators(date ? { today: date } : {}));
+  }
+
   if (route === '/admin/overview' && method === 'GET') {
     await auth.requireAdmin(req);
     return respond(req, res, url, 200, await repo.overview());
@@ -237,7 +244,10 @@ async function handle(req, res, url) {
       const employeeId = query.get('employee_id') ? validate.intId(query.get('employee_id'), 'employee_id') : null;
       const status = query.get('status') ? validate.oneOf(query.get('status'), 'status', validate.TASK_STATUSES, { required: true }) : null;
       const serviceKind = query.get('service_kind') ? validate.oneOf(query.get('service_kind'), 'service_kind', validate.SERVICE_KINDS, { required: true }) : null;
-      const rows = await repo.listTasks({ from, to, employeeId, includeClients: true, status, serviceKind });
+      /* V1.1 — filtro dedicado "Sem responsável" y filtro por cliente. */
+      const unassigned = query.get('unassigned') === 'true' || query.get('unassigned') === '1';
+      const clientId = query.get('client_id') ? validate.intId(query.get('client_id'), 'client_id') : null;
+      const rows = await repo.listTasks({ from, to, employeeId, includeClients: true, status, serviceKind, unassigned, clientId });
       // Boolean() explícito: `a && from && to` devolvía el ÚLTIMO operando (la fecha
       // "to"), así que la respuesta traía expanded:"2028-01-28" en vez de true.
       const expanded = Boolean(query.get('expand') === 'series' && from && to);
@@ -289,6 +299,35 @@ async function handle(req, res, url) {
       return respond(req, res, url, 200, {
         task: { ...updated, pending_confirmations: services.pendingConfirmations(updated) },
         rescheduled: true,
+      });
+    }
+
+    /*
+     * V1.1 — separar un servicio que atiende a varios clientes en el mismo horário.
+     * No mueve ninguna fecha ni horario (recusa 423 si se intenta), no copia responsables
+     * y queda auditado como task.split. Ver lib/repo.js splitTask().
+     */
+    if (id && sub === 'split' && method === 'POST') {
+      const body = await readBody(req);
+      if (!Array.isArray(body.client_ids)) {
+        throw new HttpError(422, 'Informe em client_ids os clientes que vão para o novo serviço.', { field: 'client_ids' });
+      }
+      const payload = {
+        client_ids: validate.clientIds(body.client_ids, { required: true }),
+        title: body.title === undefined ? undefined : validate.str(body.title, 'title', { min: 1, max: 200 }),
+        notes: body.notes === undefined ? undefined : validate.str(body.notes, 'notes', { max: 2000 }),
+        // Opcional de propósito: o serviço separado nasce sem responsável (não se inventa).
+        employee_ids: body.employee_ids === undefined ? undefined : validate.employeeIds(body.employee_ids, { required: false }),
+      };
+      const ignoreConflicts = validate.bool(body.ignore_conflicts, 'ignore_conflicts', false);
+      const result = await repo.splitTask(id, payload, { ignoreConflicts });
+      return respond(req, res, url, 201, {
+        original: { ...result.original, pending_confirmations: services.pendingConfirmations(result.original) },
+        task: { ...result.created, pending_confirmations: services.pendingConfirmations(result.created) },
+        moved_client_ids: result.moved_client_ids,
+        remaining_client_ids: result.remaining_client_ids,
+        avisos: result.avisos,
+        split: true,
       });
     }
 
@@ -502,7 +541,9 @@ async function handle(req, res, url) {
         'GET /api/auth/session', 'POST /api/auth/password', 'GET /api/admin/overview',
         'GET|POST /api/admin/employees', 'GET|PATCH|DELETE /api/admin/employees/:id',
         'GET /api/admin/employees/:id/tasks', 'GET|POST /api/admin/tasks?expand=series', 'GET|PATCH|DELETE /api/admin/tasks/:id',
-        'POST /api/admin/tasks/:id/reschedule', 'GET /api/admin/conflicts?from&to', 'GET /api/admin/audit',
+        'POST /api/admin/tasks/:id/reschedule', 'POST /api/admin/tasks/:id/split',
+        'GET /api/admin/tasks?unassigned=true&client_id', 'GET /api/admin/indicators?date',
+        'GET /api/admin/conflicts?from&to', 'GET /api/admin/audit',
         'GET|POST /api/admin/clients', 'GET|PATCH|DELETE /api/admin/clients/:id',
         'GET|POST /api/admin/requests', 'GET|PATCH|DELETE /api/admin/requests/:id', 'POST /api/admin/requests/:id/convert',
         'GET|POST /api/admin/availability', 'PATCH|DELETE /api/admin/availability/:id',
