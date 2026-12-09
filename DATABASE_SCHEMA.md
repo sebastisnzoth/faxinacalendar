@@ -19,7 +19,8 @@ caché persistente del dominio.
 | `002_auth_and_security` | `migrations/002_auth_and_security.sql` | Crea `admin_users`, `sessions`, `login_attempts`, `audit_log`, `schema_migrations`; habilita RLS; revoca escrituras públicas; siembra `adminfaxina` | aplicada (147 ms) |
 | `003_clients_services_availability` | `migrations/003_clients_services_availability.sql` | Adaptación al negocio real: crea `clients`, `task_clients`, `employee_availability`, `employee_time_off`, `service_requests`; extiende `tasks` con tipo de serviço, situación, recurrencia, protección de fecha y horario opcional; RLS + `REVOKE` en las tablas con datos de clientes | aplicada (290 ms, 2026-12-09) |
 | `004_seed_real_data_guards` | `migrations/004_seed_real_data_guards.sql` | Correctiva: audita y retira los duplicados exactos que dejó la doble ejecución de la importación de datos reales (17, 18 y 19/12/2026) y crea índice único parcial para que la importación sea idempotente bajo ejecuciones simultáneas | aplicada (127 ms, 2026-12-09) |
-| `005_data_api_safe_views` | `migrations/005_data_api_safe_views.sql` | Correctiva de seguridad: retira el `GRANT SELECT` directo sobre `tasks`, `employees`, `assignments` y `employee_availability` a los roles del Data API (`anonymous`, `authenticated`) y lo sustituye por cuatro vistas seguras (`public_calendar`, `public_employees`, `public_employee_availability`, `public_task_assignments`) que aplican las mismas reglas de publicación que la API | pendiente de aplicar |
+| `005_data_api_safe_views` | `migrations/005_data_api_safe_views.sql` | Correctiva de seguridad: retira el `GRANT SELECT` directo sobre `tasks`, `employees`, `assignments` y `employee_availability` a los roles del Data API (`anonymous`, `authenticated`) y lo sustituye por cuatro vistas seguras (`public_calendar`, `public_employees`, `public_employee_availability`, `public_task_assignments`) que aplican las mismas reglas de publicación que la API | aplicada (170 ms, 2026-12-09) |
+| `006_service_request_coherence` | `migrations/006_service_request_coherence.sql` | Correctiva de integridad: trigger `service_requests_keep_coherent()` que devuelve una pendência a `em_analise` cuando su serviço convertido se excluye (la FK `ON DELETE SET NULL` anulaba `converted_task_id` y `sr_converted_check` fallaba con `23514`, lo que revertía la transacción y se traducía en un 500 al excluir el serviço) | pendiente de aplicar |
 
 Registro en `schema_migrations` (`version`, `applied_at`, `checksum`).
 
@@ -63,7 +64,9 @@ employees 1 ──< employee_availability   (jornada semanal: weekday 0=dom…6=
      └──< employee_time_off             (folga: all_day OU start/end; reason privado)
 
 service_requests (pendências)  ──convert──►  tasks        status: novo|em_analise|agendado|recusado|arquivado
-     └── CHECK (status <> 'agendado' OR converted_task_id IS NOT NULL)
+     ├── CHECK (status <> 'agendado' OR converted_task_id IS NOT NULL)
+     └── TRIGGER service_requests_keep_coherent (006): si converted_task_id queda NULL,
+         status 'agendado' → 'em_analise' (la pendência sobrevive al serviço)
 
 admin_users 1 ──< sessions          (ON DELETE CASCADE)
      │
@@ -220,8 +223,13 @@ estado `indisponivel`.
 | `converted_at` | `timestamptz` nullable | momento de la conversión |
 | `notes` | `text NOT NULL DEFAULT ''` | `CHECK (length <= 2000)` — **privadas** |
 
-Restricciones clave: `CHECK (status <> 'agendado' OR converted_task_id IS NOT NULL)` (no
-hay pendiente “agendada” sin serviço) e índices `sr_status_idx (status, created_at DESC)`,
+Restricciones clave: `CHECK (status <> 'agendado' OR converted_task_id IS NOT NULL)`,
+sostenida desde `006` por el trigger `service_requests_keep_coherent()` (`BEFORE UPDATE`,
+se dispara también con la acción referencial `ON DELETE SET NULL`): si el vínculo se anula
+porque el serviço se excluyó, la pendência pasa a `em_analise` y conserva `converted_at`
+como histórico. Sin ese trigger, excluir un serviço convertido fallaba con `23514` y
+revertía la transacción —un 500 en `DELETE /api/admin/tasks/:id`. Índices:
+`sr_status_idx (status, created_at DESC)` y
 `sr_preferred_date_idx (preferred_date) WHERE preferred_date IS NOT NULL`.
 
 La conversión (`POST /api/admin/requests/:id/convert`) es **transaccional**: crea el
@@ -412,7 +420,11 @@ Roles presentes en la instancia: `anonymous`, `authenticated`, `authenticator`,
 ## 6. Integridad aplicada en tres capas
 
 1. **Base de datos:** `NOT NULL`, `CHECK` de longitudes y formatos, `end_time > start_time`,
-   `expires_at > created_at`, FK con `RESTRICT`/`CASCADE`, índices, triggers `updated_at`.
+   `expires_at > created_at`, FK con `RESTRICT`/`CASCADE`/`SET NULL`, índices, triggers
+   `updated_at` y, desde `006`, el trigger de coherencia
+   `service_requests_keep_coherent()`, que evita que una acción referencial deje una
+   pendência `agendado` sin serviço (verifican ambas reglas los casos 6 y 7 de
+   `s6_protected`).
 2. **Backend:** validadores de `lib/validate.js` → `422` con mensaje pt-BR accionable;
    detección de conflictos de horario; transacciones para operaciones multi-tabla. Desde
    003 también: guarda de fecha protegida (`423` con `{ protected_date, task_id,
