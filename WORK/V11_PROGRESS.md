@@ -230,3 +230,83 @@ con `js-yaml` y todos los arneses con `node --check`.
 Publicar: commit + push de la rama, PR con la evidencia, ejecución real de `local-e2e.yml`
 (Chromium + capturas) y de las suites contra producción, despliegue de Pages y Vercel, y etiqueta
 `v1.1.0` sólo si los controles críticos pasan.
+
+---
+
+## Sesión 2026-12-09 (madrugada): la primera ejecución real en CI y lo que enseñó
+
+`724d41c` se publicó como **PR #2** y por fin corrió Chromium de verdad en GitHub Actions
+(run `48416621283` de `local-e2e.yml`). Preparación, servidor, superficie y DOM (jsdom)
+pasaron; el paso de navegador dio **27/30** y las suites de servidor **100/104**. Ninguno de
+esos fallos era imaginario: se diagnosticó uno por uno con las anotaciones y el comentario
+del PR (los artefactos de Actions viven en un host de blob que el sandbox no puede alcanzar).
+
+### 1. Dos fallos de servidor que eran del workflow, no del código
+
+- `s1_public`: el job exportaba `ALLOWED_ORIGINS` sólo con `localhost`, así que el CORS real
+  no permitía `https://sebastisnzoth.github.io` y el preflight `OPTIONS` no devolvía los
+  métodos. **Arreglo:** el job usa los mismos orígenes que producción (Pages + Vercel) más el
+  origen local del runner. La prueba verifica el CORS de verdad, no una lista recortada.
+- `s2_auth_b`: faltaba `ADMIN_BOOTSTRAP_EXPIRES_AT`, y la suite exige que el token de
+  activación tenga plazo vigente. **Arreglo:** el paso de secretos efímeros lo genera a
+  +7 días, sin tocar el acceso del propietario.
+
+### 2. Tres fallos del arnés de navegador (y un defecto REAL que destaparon)
+
+- **08** — `sessionStorage` sobrevive a la navegación, así que la "segunda sesión" entraba
+  sola en la administración y `#login-senha` nunca aparecía. Ahora `login()` distingue los
+  dos casos y el control limpia `sessionStorage` antes de volver a entrar: la recarga es una
+  sesión nueva de verdad, que es lo que el control afirma.
+- **19** — el arnés creaba el servicio A y comprobaba que el solapado B era rechazado (409)…
+  y por tanto B nunca existía: al reprogramar A no había conflicto que mostrar. Ahora B se
+  graba con `ignore_conflicts=true` (el solapamiento real existe) y se verifica las dos
+  caras: el 409 con `details.conflicts` y que la excepción explícita *"Reprogramar mesmo
+  assim"* guarda 15:30–17:30.
+- **21** — la ventana de conversión no se cerraba y el arnés sólo decía "timeout". Se
+  reprodujo el flujo completo en jsdom (DOM real + API real + base efímera) y allí **sí**
+  funcionaba, lo que acotó el problema a la interacción: el clic caía mientras la caja de
+  huecos libres se repintaba y `.modal .chip` era ambiguo entre los chips de huecos y los de
+  responsables. Ahora se espera a que la consulta de jornadas termine, el chip se busca sólo
+  dentro del grupo `role="group"` y se comprueba `aria-pressed="true"`; el cierre se espera
+  a la vez que el aviso de la ventana y se registra la respuesta HTTP real del `convert`.
+  Si vuelve a fallar, la anotación dirá el mensaje del servidor en vez de un timeout mudo.
+
+**Defecto real de la interfaz encontrado al mirar ese modal:** `field()` envolvía *siempre* el
+control en un `<label>`. Con un grupo de botones —el selector de funcionarios— el `<label>`
+sin `for` adopta el primer elemento rotulable descendente, o sea **el primer funcionario**, y
+cualquier toque en el texto del campo ("Funcionários responsáveis" o la dica "Obrigatórios
+quando o horário está confirmado.") lo marca o desmarca solo. En el móvil ese texto está justo
+donde va el pulgar. `field()` ahora sólo usa `<label>` cuando el control es un único elemento
+rotulable; con grupos usa `<div class="field">` (el CSS ya se apoya en la clase). El mismo
+defecto afectaba al selector de clientes y a la lista de atribución. `dom-local.mjs` D17 lo
+comprueba estructuralmente y el control 21 de Chromium lo ejercita.
+
+### 3. Las suites contra producción: puerta de versión, no rojo falso
+
+`e2e-api.yml` (job `surface`) y `e2e.yml` (Playwright) fallaron porque **producción todavía
+sirve V1.0** mientras los arneses ya exigen la superficie V1.1. Eso no es un defecto del
+código: es el orden natural del despliegue. Ambos arneses comparan ahora `/api/health.version`
+con `package.json`: si producción va por detrás, los controles de la superficie nueva se
+registran **OMITIDOS/BLOCKED con su motivo** y los independientes de la versión (rutas
+retiradas, cabeceras, índice de endpoints, agenda real, TLS) siguen corriendo de verdad.
+Ni rojo falso (culpar al código de un deploy pendiente) ni verde falso (dar por verificada
+una interfaz que no está servida). Tras el deploy las versiones coinciden y todo se evalúa.
+
+### 4. Reejecución local después de los arreglos
+
+| Arnés | Resultado |
+| --- | --- |
+| `prepare-local.mjs` | exit 0 (7 migraciones, datos reales, cuenta temporal) |
+| `api-suites.mjs` | **104/104 PASS**, exit 0 |
+| `retired-surface.mjs` | **12 PASS + 1 OMITIDO** (TLS local), 13 controles, exit 0 |
+| `dom-local.mjs` | **18/18 PASS**, exit 0 |
+| `report-comment.mjs` | "0 checks de navegador, 18 de DOM, 13 de superficie, 104 de servidor, **0 fallo(s)**" |
+
+`npm run lint` exit 0; los tres workflows validan con `js-yaml`.
+
+### 5. Pendiente inmediato
+
+Push de estos arreglos → ver `local-e2e.yml` en verde (30/30 + 104/104 + 18/18 + 12+1) →
+merge del PR #2 → redesplegar Pages y Vercel → reejecutar `browser.mjs` y
+`retired-surface.mjs` **contra producción** (ahora con las versiones coincidiendo) → etiqueta
+`v1.1.0` sólo si los controles críticos pasan.

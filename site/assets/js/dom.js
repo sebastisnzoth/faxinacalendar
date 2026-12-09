@@ -168,8 +168,20 @@ export function personChip(person) {
   ]);
 }
 
+/*
+ * `<label>` só quando o campo envolve UM controle rotulável. Se o conteúdo é um grupo de
+ * botões —o seletor de funcionários—, o `<label>` adota o primeiro botão como controle
+ * rotulado e qualquer toque no texto do campo ("Funcionários responsáveis", na dica) marca
+ * ou desmarca esse primeiro funcionário sozinho, sem que ninguém o tenha escolhido.
+ * Defeito real encontrado pelas provas de navegador da V1.1.
+ */
+const LABELABLE = 'button, input, meter, output, progress, select, textarea';
+
 export function field({ label, hint, error, control, forId }) {
-  return el('label', { class: 'field', for: forId }, [
+  const single = Boolean(control) && typeof control.matches === 'function' && control.matches(LABELABLE);
+  const tag = single ? 'label' : 'div';
+  const attrs = single ? { class: 'field', for: forId ?? (control.id || null) } : { class: 'field' };
+  return el(tag, attrs, [
     label ? el('span', { class: 'field__label', text: label }) : null,
     control,
     hint ? el('span', { class: 'field__hint', text: hint }) : null,

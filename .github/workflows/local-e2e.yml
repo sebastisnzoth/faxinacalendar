@@ -51,7 +51,9 @@ jobs:
       DATABASE_URL: postgres://faxina:faxina-efimera-local@localhost:5432/faxina_e2e
       ADMIN_USER: e2e_owner_local
       E2E_ADMIN_USER: e2e_owner_local
-      ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      # Los mismos orígenes que producción (Pages + Vercel) más el origen local del runner:
+      # s1_public verifica el CORS real, no una lista recortada para que pase.
+      ALLOWED_ORIGINS: https://sebastisnzoth.github.io,https://faxinacalendar-backend.vercel.app,http://localhost:3000,http://127.0.0.1:3000
       PORT: '3000'
       NODE_ENV: test
       # Sólo tiene efecto con un host en bucle local: el contenedor efímero no sirve TLS.
@@ -91,6 +93,8 @@ jobs:
           echo "SESSION_PEPPER=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "ADMIN_BOOTSTRAP_TOKEN=FXN-$(openssl rand -hex 12)" >> "$GITHUB_ENV"
           echo "E2E_ADMIN_PASSWORD=$(openssl rand -hex 20)" >> "$GITHUB_ENV"
+          # s2_auth_b verifica que el token de activación tenga plazo y esté vigente.
+          echo "ADMIN_BOOTSTRAP_EXPIRES_AT=$(date -u -d '+7 days' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           echo "Secretos efímeros generados (no se imprimen)."
 
       - name: Preparar la base efímera (esquema + migraciones + datos reales + cuenta temporal)

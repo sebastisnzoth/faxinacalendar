@@ -91,6 +91,28 @@ function assertEqual(actual, expected, message) {
 
 const startedAt = Date.now();
 
+/*
+ * PUERTA DE VERSIÓN DEL DESPLIEGUE
+ * --------------------------------
+ * Este arnés corre contra PRODUCCIÓN. Cuando el commit bajo prueba todavía no se
+ * desplegó (un pull_request, o el hueco entre el merge y el deploy), la superficie que
+ * sirve producción es la versión anterior: los controles que dependen de la nueva
+ * identidad no se pueden evaluar y se registran OMITIDOS con su motivo. Ni rojo falso
+ * (culpar al código de un deploy pendiente) ni verde falso (dar por verificada una
+ * superficie que no está servida). Los controles independientes de la versión —rutas
+ * retiradas, cabeceras, índice de endpoints, agenda real, TLS— siguen corriendo de verdad.
+ */
+const EXPECTED_VERSION = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
+const deployedHealth = await probe(`${BASE}/api/health`);
+const DEPLOYED_VERSION = deployedHealth.json?.version || null;
+const DEPLOY_PENDING = Boolean(DEPLOYED_VERSION && DEPLOYED_VERSION !== EXPECTED_VERSION);
+if (DEPLOY_PENDING) {
+  console.log(`::warning title=superfície: deploy pendiente::produção serve v${DEPLOYED_VERSION} e este commit é v${EXPECTED_VERSION}; os controlos da superfície nova ficam OMITIDOS até ao deploy`);
+  console.log(`# producción en v${DEPLOYED_VERSION}, commit bajo prueba en v${EXPECTED_VERSION}: controles de la superficie nueva omitidos con su motivo`);
+} else {
+  console.log(`# producción y commit bajo prueba en v${EXPECTED_VERSION || '?'}: todos los controles se evalúan`);
+}
+
 await check('Rotas temporais de manutenção retiradas (404, também com chave)', async () => {
   const detail = [];
   for (const route of RETIRED) {
@@ -117,7 +139,7 @@ await check('Nenhuma rota temporal devolve informação interna (500/stack/vari�
   return 'nenhum 5xx, nenhum stack, nenhum nome de variável de ambiente';
 });
 
-await check('Índice de endpoints só anuncia /api/* (a raíz serve a aplicação pública)', async () => {
+await check('Índice de endpoints só anuncia /api/* (nenhuma rota temporal anunciada)', async () => {
   // O índice JSON vive em GET /api/; a raíz `/` serve a aplicação estática.
   const res = await probe(`${BASE}/api/`);
   assertEqual(res.status, 200, 'GET /api/');
@@ -130,21 +152,29 @@ await check('Índice de endpoints só anuncia /api/* (a raíz serve a aplicaçã
   assert(body.includes('GET /api/calendar'), 'o índice deixou de anunciar a agenda pública');
   const outside = endpoints.filter((endpoint) => !endpoint.includes('/api/'));
   assert(outside.length === 0, `endpoints fora de /api/*: ${outside.join(', ')}`);
-
-  const root = await probe(`${BASE}/`);
-  assertEqual(root.status, 200, 'GET /');
-  /*
-   * A raíz tem de servir a aplicação pública, não o painel de manutenção.
-   * Identidade V1.1: "Agenda de Faxinas" (site/index.html) + a agenda em si.
-   * Antes verificava /Faxina Calendar/i, o nome do painel V0 — deixado de fora
-   * da superfície pública em V1.1.
-   */
-  assert(/Agenda de Faxinas/i.test(root.text), 'a raíz não serve a aplicação pública (identidade V1.1 ausente)');
-  assert(root.text.includes('id="calendario"'), 'a raíz não serve a agenda pública');
-  assert(!root.text.includes('maintenance'), 'a aplicação pública menciona manutenção');
-  assert(!root.text.includes('/srv/'), 'a aplicação pública menciona o prefixo /srv');
-  return `índice /api/: ${endpoints.length} endpoints, todos dentro de /api/* · raíz: aplicação pública sem referências a manutenção`;
+  return `índice /api/: ${endpoints.length} endpoints, todos dentro de /api/* e nenhum temporal`;
 });
+
+const ROOT_NAME = 'A raíz serve a aplicação pública: identidade V1.1 "Agenda de Faxinas" + a agenda em si';
+if (DEPLOY_PENDING) {
+  skip(ROOT_NAME, `produção serve v${DEPLOYED_VERSION} (este commit é v${EXPECTED_VERSION}): a identidade V1.1 verifica-se depois do deploy, no push a main`);
+} else {
+  await check(ROOT_NAME, async () => {
+    const root = await probe(`${BASE}/`);
+    assertEqual(root.status, 200, 'GET /');
+    /*
+     * A raíz tem de servir a aplicação pública, não o painel de manutenção.
+     * Identidade V1.1: "Agenda de Faxinas" (site/index.html) + a agenda em si.
+     * Antes verificava /Faxina Calendar/i, o nome do painel V0 — deixado de fora
+     * da superfície pública em V1.1.
+     */
+    assert(/Agenda de Faxinas/i.test(root.text), 'a raíz não serve a aplicação pública (identidade V1.1 ausente)');
+    assert(root.text.includes('id="calendario"'), 'a raíz não serve a agenda pública');
+    assert(!root.text.includes('maintenance'), 'a aplicação pública menciona manutenção');
+    assert(!root.text.includes('/srv/'), 'a aplicação pública menciona o prefixo /srv');
+    return `raíz: aplicação pública "${EXPECTED_VERSION}" sem referências a manutenção nem a /srv`;
+  });
+}
 
 await check('Saúde da API: 200, base configurada e nenhum ambiente em falta', async () => {
   const res = await probe(`${BASE}/api/health`);

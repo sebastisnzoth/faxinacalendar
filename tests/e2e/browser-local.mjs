@@ -107,11 +107,21 @@ async function gotoApp(page) {
 
 async function login(page, { expectAdmin = true } = {}) {
   await gotoApp(page);
-  await page.click('#btn-admin');
-  await page.waitForSelector('#login-senha', { timeout: 15000 });
-  await page.fill('#login-usuario', USER);
-  await page.fill('#login-senha', PASS);
-  await page.click('#view-login button[type="submit"]');
+  /*
+   * Con una sesión vigente (sessionStorage del mismo contexto) la aplicación entra sola en
+   * la administración y #btn-admin queda oculto: esperar #login-senha ahí sería un timeout
+   * seguro. Se distingue los dos casos en vez de suponer que siempre hay que rellenar el
+   * formulario. Las pruebas que necesitan un login NUEVO limpian sessionStorage antes.
+   */
+  const adminVisible = await page.locator('#view-admin:not([hidden])').count();
+  if (!adminVisible) {
+    const needsForm = await page.locator('#login-senha').count();
+    if (!needsForm) await page.click('#btn-admin');
+    await page.waitForSelector('#login-senha', { timeout: 15000 });
+    await page.fill('#login-usuario', USER);
+    await page.fill('#login-senha', PASS);
+    await page.click('#view-login button[type="submit"]');
+  }
   if (!expectAdmin) return;
   await page.waitForSelector('#view-admin:not([hidden])', { timeout: 20000 });
   await page.waitForSelector('#panel-agenda:not([hidden]) [data-agenda-body]', { timeout: 20000 });
@@ -150,6 +160,56 @@ async function setGroup(page, group) {
 
 function cardOf(page, dateIso) {
   return page.locator(`#panel-agenda .week__day[data-date="${dateIso}"] .svc`).first();
+}
+
+/**
+ * Registra las respuestas reales de la API que interesan a un control.
+ * La evidencia de un fallo viene del servidor, no de una suposición del arnés.
+ */
+function watchApi(page, pattern) {
+  const seen = [];
+  page.on('response', (res) => {
+    if (!pattern.test(res.url())) return;
+    const entry = { url: res.url().replace(/^https?:\/\/[^/]+/, ''), status: res.status(), body: null };
+    seen.push(entry);
+    res.text().then((t) => { entry.body = (t || '').slice(0, 300); }).catch(() => {});
+  });
+  return seen;
+}
+
+/** Estado visible de la ventana modal: título, aviso mostrado y si el envío sigue en curso. */
+async function modalState(page) {
+  return page.evaluate(() => {
+    const modal = document.querySelector('#modal-root .modal');
+    if (!modal) return { abierta: false };
+    const visible = (node) => Boolean(node && node.getClientRects().length);
+    const alert = [...modal.querySelectorAll('.alert')].find(visible);
+    const submits = [...modal.querySelectorAll('button[type="submit"]')];
+    return {
+      abierta: true,
+      titulo: (modal.querySelector('.modal__title')?.textContent || '').trim(),
+      aviso: alert ? alert.textContent.replace(/\s+/g, ' ').trim().slice(0, 240) : null,
+      enviando: submits.length > 0 && submits.every((b) => b.disabled),
+      texto: modal.textContent.replace(/\s+/g, ' ').trim().slice(0, 240),
+    };
+  });
+}
+
+/**
+ * Después de enviar un formulario la ventana debe cerrarse SOLA. Si el servidor rechaza
+ * algo, la ventana queda abierta mostrando el motivo: se espera las dos cosas a la vez
+ * para que un rechazo no se disfrace de timeout sin diagnóstico.
+ */
+async function expectModalClosed(page, { timeout = 20000, accion = 'enviar el formulario' } = {}) {
+  const deadline = Date.now() + timeout;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await modalState(page);
+    if (!last.abierta) return;
+    if (last.aviso) throw new Error(`al ${accion} la interfaz mostró: "${last.aviso}"`);
+    await page.waitForTimeout(150);
+  }
+  throw new Error(`al ${accion} la ventana "${last?.titulo}" siguió abierta ${timeout} ms (enviando=${last?.enviando}) · contenido: "${last?.texto}"`);
 }
 
 async function openAssign(page, dateIso) {
@@ -398,7 +458,9 @@ await check(8, 'La atribución se guarda en la base y sobrevive a una recarga', 
   });
   if (!persisted.includes('Melisa')) throw new Error(`en la base están: ${JSON.stringify(persisted)}`);
 
-  // Otra sesión, otra página: los datos vienen de la base, no del navegador.
+  // Otra sesión de verdad: se descarta el token del navegador y se vuelve a entrar, así
+  // lo que aparece viene de la base y no de la sesión anterior.
+  await page.evaluate(() => sessionStorage.clear());
   await login(page);
   await gotoAdminDate(page, REAL_WEEK.from);
   const names = (await assignedNames(page, REAL_DAY)).map((t) => t.trim());
@@ -672,6 +734,7 @@ await check(19, 'El sistema detecta conflictos de horario antes de confirmar', '
         employee_ids: [employee.id], client_ids: [],
       }),
     });
+    // Sin excepción: la API debe detectar el solapamiento ANTES de grabar.
     const second = await fetch(`${base}/api/admin/tasks`, {
       method: 'POST', headers: auth,
       body: JSON.stringify({
@@ -680,26 +743,64 @@ await check(19, 'El sistema detecta conflictos de horario antes de confirmar', '
         employee_ids: [employee.id], client_ids: [],
       }),
     });
-    return { first: first.status, second: second.status, body: await second.json() };
+    const rejected = { status: second.status, body: await second.json() };
+    /*
+     * Con la excepción explícita sí se graba: hace falta un solapamiento REAL para que la
+     * interfaz pueda mostrarlo. Sin este paso el segundo servicio no existe y reprogramar
+     * el primero no choca con nada (fallo real detectado en el run 48416621283).
+     */
+    const forced = await fetch(`${base}/api/admin/tasks`, {
+      method: 'POST', headers: auth,
+      body: JSON.stringify({
+        title: `${prefix} conflito B`, date: day, start_time: '15:00', end_time: '17:00',
+        time_confirmed: true, service_kind: 'extra', status: 'confirmado',
+        employee_ids: [employee.id], client_ids: [], ignore_conflicts: true,
+      }),
+    });
+    const forcedBody = await forced.json();
+    const firstBody = await first.json().catch(() => ({}));
+    return {
+      first: first.status,
+      firstId: firstBody.task?.id ?? null,
+      rejected: rejected.status,
+      rejectedBody: rejected.body,
+      forced: forced.status,
+      forcedId: forcedBody.task?.id ?? null,
+    };
   }, { base: BASE, prefix: PREFIX, day: '2026-12-21' });
-  if (created.second !== 409) throw new Error(`el segundo servicio solapado devolvió ${created.second}: ${JSON.stringify(created.body).slice(0, 200)}`);
-  if (!created.body.details?.conflicts?.length) throw new Error('el 409 no trae la lista de conflictos');
+  if (created.rejected !== 409) throw new Error(`el segundo servicio solapado devolvió ${created.rejected}: ${JSON.stringify(created.rejectedBody).slice(0, 200)}`);
+  if (!created.rejectedBody.details?.conflicts?.length) throw new Error('el 409 no trae la lista de conflictos');
+  if (created.forced !== 201) throw new Error(`con ignore_conflicts debería grabarse y devolvió ${created.forced}`);
 
-  // Y en la interfaz: el conflicto se muestra antes de guardar.
+  // Y en la interfaz: el conflicto se muestra antes de guardar, sobre el servicio A.
   await gotoAdminDate(page, '2026-12-21');
   await setMode(page, 'week');
-  const card = page.locator('#panel-agenda .svc').first();
+  const card = page.locator(`#panel-agenda .svc[data-task-id="${created.firstId}"]`).first();
+  if (!(await card.count())) throw new Error(`no se encuentra el servicio ${created.firstId} en la semana`);
   await card.locator('[data-action="reschedule"]').click();
   await page.waitForSelector('#re-inicio');
   await page.fill('#re-data', '2026-12-21');
   await page.fill('#re-inicio', '15:30');
   await page.fill('#re-fim', '17:30');
+  const rescheduleCalls = watchApi(page, /\/api\/admin\/tasks\/\d+\/reschedule/);
   await page.click('.modal button[type="submit"]');
-  await page.waitForSelector('.modal .alert--warn, .modal [data-conflicts]', { timeout: 20000 });
+  await page.waitForSelector('.modal .alert--warn', { timeout: 20000 }).catch(async (err) => {
+    await page.waitForTimeout(400);
+    throw new Error(`${String(err.message).split('\n')[0]} · ventana: ${JSON.stringify(await modalState(page))} · servidor: ${JSON.stringify(rescheduleCalls)}`);
+  });
+  const override = page.locator('.modal button', { hasText: /mesmo assim/i });
+  if (!(await override.count())) throw new Error('el conflicto no ofrece la excepción explícita "Reprogramar mesmo assim"');
   await shot(page, 'v11-13-conflito-horario.png');
   const text = (await page.locator('.modal').first().textContent()).replace(/\s+/g, ' ');
   if (!/conflito/i.test(text)) throw new Error('la ventana no menciona el conflicto');
-  return `API 409 con ${created.body.details.conflicts.length} conflicto(s); la interfaz lo muestra antes de guardar`;
+  // La excepción explícita guarda de verdad (no es un botón decorativo).
+  await override.first().click();
+  await page.waitForSelector('.modal', { state: 'detached', timeout: 20000 });
+  const moved = await withDb((client) => client.query(
+    'SELECT start_time::text AS s, end_time::text AS e FROM public.tasks WHERE id = $1', [created.firstId],
+  ));
+  if (!moved.rows[0].s.startsWith('15:30')) throw new Error(`la excepción no guardó el horario: ${moved.rows[0].s}`);
+  return `API: solapamiento rechazado 409 con ${created.rejectedBody.details.conflicts.length} conflicto(s) y aceptado con ignore_conflicts (201) · interfaz: aviso antes de guardar + excepción explícita que graba 15:30–17:30`;
 });
 
 /* 20 — crear una pendência sin fecha ni horario */
@@ -748,6 +849,16 @@ await check(21, 'Se puede mover una pendência al calendario con fecha y horario
   await page.waitForSelector('#convert-data');
   await page.fill('#convert-data', '2026-12-22');
   await page.check('#convert-horario');
+  /*
+   * Al confirmar el horario la ventana consulta las jornadas REALES y repinta su caja de
+   * huecos libres. Se espera a que esa consulta termine antes de tocar nada: clicar con la
+   * ventana a medio repintar deja el envío en cualquier estado (carrera real observada en
+   * la ejecución 48416621283 de CI, donde este control agotó el tiempo sin diagnóstico).
+   */
+  await page.waitForFunction(() => {
+    const box = document.querySelector('.modal [data-free-slots]');
+    return Boolean(box) && !/consultando/i.test(box.textContent || '');
+  }, null, { timeout: 20000 });
   await page.fill('#convert-inicio', '10:00');
   await page.fill('#convert-fim', '12:00');
   const employees = await page.evaluate(async (base) => {
@@ -755,9 +866,21 @@ await check(21, 'Se puede mover una pendência al calendario con fecha y horario
     const res = await (await fetch(`${base}/api/employees`)).json();
     return res.employees.map((e) => e.name);
   }, BASE);
-  await page.locator('.modal .chip', { hasText: employees[0] }).first().click();
+  // El selector de responsables, no los chips de huecos libres: ambos son `.chip` y sólo
+  // el grupo con role="group" marca un funcionario (aria-pressed).
+  const pickerChip = page.locator('.modal .chips[role="group"] .chip', { hasText: employees[0] }).first();
+  await pickerChip.click();
+  const pressed = await pickerChip.getAttribute('aria-pressed');
+  if (pressed !== 'true') throw new Error(`al pulsar "${employees[0]}" su chip quedó aria-pressed=${pressed}`);
+  const convertCalls = watchApi(page, /\/api\/admin\/requests\/\d+\/convert/);
   await page.click('.modal [data-action="schedule-request"]');
-  await page.waitForSelector('.modal', { state: 'detached', timeout: 20000 });
+  try {
+    await expectModalClosed(page, { accion: 'agendar la pendência' });
+  } catch (err) {
+    await page.waitForTimeout(400); // deja que se lea el cuerpo de la respuesta registrada
+    const calls = JSON.stringify(convertCalls);
+    throw new Error(`${err.message} · respuestas del servidor: ${calls}${convertCalls.length ? '' : ' · el formulario no llegó a enviar nada'}`);
+  }
 
   await page.click('.tabs__btn[data-panel="agenda"]');
   await gotoAdminDate(page, '2026-12-22');
@@ -766,8 +889,16 @@ await check(21, 'Se puede mover una pendência al calendario con fecha y horario
   if (cards < 1) throw new Error('la pendência agendada no aparece en el calendario');
   const time = (await page.locator('#panel-agenda .svc [data-time]').first().textContent()).trim();
   if (!time.includes('10:00')) throw new Error(`horario ${time}`);
+  const people = (await page.locator('#panel-agenda .svc [data-people] .person').allTextContents()).map((t) => t.trim());
+  if (!people.some((name) => name.includes(employees[0]))) throw new Error(`el servicio quedó sin ${employees[0]}: ${JSON.stringify(people)}`);
+  const stored = await withDb((client) => client.query(
+    `SELECT sr.status, t.time_confirmed FROM public.service_requests sr
+       JOIN public.tasks t ON t.id = sr.converted_task_id WHERE sr.id = $1`, [requestId],
+  ));
+  if (stored.rows[0]?.status !== 'agendado') throw new Error(`la pendência quedó como "${stored.rows[0]?.status}"`);
+  if (stored.rows[0]?.time_confirmed !== true) throw new Error('el horario no quedó confirmado en la base');
   await shot(page, 'v11-16-pendencia-agendada.png');
-  return `pendência convertida en servicio de 2026-12-22 ${time}`;
+  return `pendência #${requestId} convertida en servicio de 2026-12-22 ${time} con ${employees[0]} · status=agendado, time_confirmed=true`;
 });
 
 /* 22 — disponibilidad confirmada vs desconocida */

@@ -702,6 +702,18 @@ await check(17, 'Pendências (objetivo 6): registrar, ver na lista e agendar sem
   await waitFor(() => qs('#modal-root #convert-data, #modal-root form'), { label: 'modal de agendamento' });
   const slotBox = qs('#modal-root [data-free-slots]');
   assert(slotBox, 'o modal não mostra o bloco de horários livres');
+  /*
+   * Defeito real corrigido na V1.1: o grupo de responsáveis NÃO pode ficar dentro de um
+   * <label>. Um <label> sem `for` adota o primeiro elemento rotulável descendente —o
+   * primeiro botão de funcionário— e qualquer toque no texto do campo ("Funcionários
+   * responsáveis" ou na dica) marcaria/desmarcaria esse funcionário sozinho.
+   */
+  const pickerGroup = qs('#modal-root .chips[role="group"]');
+  assert(pickerGroup, 'o modal não tem o grupo de responsáveis');
+  const wrappingLabel = pickerGroup.closest('label');
+  assert(!wrappingLabel,
+    'o grupo de responsáveis está dentro de um <label>: um toque no texto do campo escolheria o primeiro funcionário sozinho');
+  assertEqual(pickerGroup.closest('.field')?.tagName, 'DIV', 'o campo do grupo de responsáveis');
   // Sem "horário já combinado" o modal não consulta nada: não há vagas oferecidas.
   assertEqual(qsa('#modal-root [data-slot]').length, 0, 'vagas oferecidas sem o horário estar confirmado');
 

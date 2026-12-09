@@ -1,7 +1,7 @@
 {
   "version": "1.1",
   "created_at": "2026-12-09T18:05:00Z",
-  "updated_at": "2026-12-09T22:40:00Z",
+  "updated_at": "2026-12-09T22:35:00Z",
   "branch": "arena/642e7e72-faxinacalendar",
   "base": "f326bc6 (main, V1.0 publicada)",
   "budget_usd": 0,
@@ -139,7 +139,8 @@
       "status": "IN_PROGRESS",
       "acceptance": "todas en PASS con datos temporales aislados; cuenta real del propietario intacta",
       "progress": "Arnés escrito y verificado estáticamente (sintaxe, eslint, selectores cruzados uno a uno con el DOM real). Ejecución real pendiente del run de Actions: local-e2e.yml (base efímera + Chromium).",
-      "note": "Arnés escrito y EJECUTADO de verdad en local contra PostgreSQL 18.6 efímero + node server.js (api-suites 104/104, retired-surface 11+1 omitido, dom-local 18/18). Falta la ejecución con Chromium (capturas) en GitHub Actions."
+      "note": "Arnés escrito y EJECUTADO de verdad en local contra PostgreSQL 18.6 efímero + node server.js (api-suites 104/104, retired-surface 11+1 omitido, dom-local 18/18). Falta la ejecución con Chromium (capturas) en GitHub Actions.",
+      "evidence": "104/104 en base efímera (sandbox) y 100/104 en CI: los 4 fallos eran de configuración del job (ALLOWED_ORIGINS sin los orígenes de producción y ADMIN_BOOTSTRAP_EXPIRES_AT ausente), ya corregidos en local-e2e.yml. Reejecutado en local tras los cambios: 104/104, exit 0."
     },
     {
       "id": "T19",
@@ -148,7 +149,8 @@
       "status": "IN_PROGRESS",
       "acceptance": "60+ checks en PASS en GitHub Actions y capturas publicadas en WORK/screenshots/",
       "progress": "Arnés escrito y verificado estáticamente (sintaxe, eslint, selectores cruzados uno a uno con el DOM real). Ejecución real pendiente del run de Actions: local-e2e.yml (base efímera + Chromium).",
-      "note": "Arnés escrito y EJECUTADO de verdad en local contra PostgreSQL 18.6 efímero + node server.js (api-suites 104/104, retired-surface 11+1 omitido, dom-local 18/18). Falta la ejecución con Chromium (capturas) en GitHub Actions."
+      "note": "Arnés escrito y EJECUTADO de verdad en local contra PostgreSQL 18.6 efímero + node server.js (api-suites 104/104, retired-surface 11+1 omitido, dom-local 18/18). Falta la ejecución con Chromium (capturas) en GitHub Actions.",
+      "evidence": "CI (run 48416621283): 27/30 con Chromium real. Los 3 fallos eran del arnés (08: sessionStorage sobrevive a la navegación; 19: el servicio solapado nunca se grababa, así que no había conflicto que mostrar; 21: clic durante el repintado de la caja de huecos + selector .chip ambiguo) y están corregidos; además revelaron un defecto REAL de la interfaz (field() envolvía un grupo de botones en un <label>). jsdom: 18/18 controles de DOM real."
     },
     {
       "id": "T20",

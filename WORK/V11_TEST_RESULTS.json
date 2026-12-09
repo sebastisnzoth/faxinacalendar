@@ -1,7 +1,7 @@
 {
   "version": "1.1",
-  "updated_at": "2026-12-09T22:10:00Z",
-  "note": "Resultados reales de ejecución. Nada se registra como PASS sin una corrida verificable (nombre de suíte, build/commit, run de GitHub Actions o salida de proceso). Los bloqueos por falta de DATABASE_URL se registran como BLOCKED, nunca como PASS.",
+  "updated_at": "2026-12-09T22:35:00Z",
+  "note": "Resultados REALES de ejecución. runs[] = ejecuciones contra bases efímeras con la aplicación en marcha; ci_runs[] = ejecuciones en GitHub Actions con su diagnóstico. Nada se da por verificado sin ejecutarse: lo que no puede evaluarse en un entorno se registra OMITIDO/BLOCKED con su motivo.",
   "runs": [
     {
       "id": "local-efimera-2026-12-09",
@@ -68,6 +68,46 @@
         "tests/e2e/artifacts/surface-report.json",
         "tests/e2e/artifacts/dom-report.json"
       ]
+    },
+    {
+      "id": "local-efimera-2026-12-09-post-fixes",
+      "date": "2026-12-09",
+      "environment": "Mismo entorno efímero del sandbox (PostgreSQL 18.6 + node server.js en http://localhost:3000), reejecutado DESPUÉS de corregir los fallos detectados por CI y el defecto de field().",
+      "results": {
+        "server_suites": {
+          "harness": "tests/e2e/api-suites.mjs",
+          "total": 104,
+          "pass": 104,
+          "fail": 0,
+          "exit_code": 0
+        },
+        "public_surface": {
+          "harness": "tests/e2e/retired-surface.mjs",
+          "total": 13,
+          "pass": 12,
+          "fail": 0,
+          "skipped": 1,
+          "skipped_detail": "TLS: BASE=http://localhost:3000 es local y no tiene certificado; se evalúa contra producción",
+          "note": "El control de identidad V1.1 en la raíz ahora es independiente del índice de endpoints y queda OMITIDO con motivo cuando producción sirve una versión anterior."
+        },
+        "dom_local": {
+          "harness": "tests/e2e/dom-local.mjs",
+          "total": 18,
+          "pass": 18,
+          "fail": 0,
+          "exit_code": 0
+        },
+        "browser_local": {
+          "harness": "tests/e2e/browser-local.mjs",
+          "status": "PENDIENTE",
+          "note": "El sandbox no puede descargar Chromium (npx playwright install falla). Corre en GitHub Actions; los controles 08/19/21 fueron corregidos y ahora informan el motivo real si vuelven a fallar."
+        },
+        "report_comment": {
+          "harness": "tests/e2e/report-comment.mjs",
+          "exit_code": 0,
+          "summary": "0 checks de navegador, 18 de DOM, 13 de superficie, 104 de servidor, 0 fallo(s)"
+        }
+      }
     }
   ],
   "mandatory_30": [
@@ -431,5 +471,83 @@
         "detail": "Limpieza: 1 tarea y 1 pendência del arnés eliminadas, 1 sesión cerrada; datos reales intactos (4 funcionários, 7 clientes, 6 servicios 🔒, 9 vínculos, 0 asignaciones)."
       }
     ]
-  }
+  },
+  "ci_runs": [
+    {
+      "workflow": "local-e2e.yml (E2E local: aplicación real + base efímera + Chromium)",
+      "run_id": 48416621283,
+      "job_id": 148706349862,
+      "commit": "724d41c",
+      "conclusion": "failure",
+      "steps_ok": [
+        "prepare",
+        "server",
+        "superficie",
+        "dom (jsdom 18/18)",
+        "informe",
+        "artefactos"
+      ],
+      "failures": [
+        {
+          "item": "api-suites s1_public (2)",
+          "cause": "El job no exportaba los orígenes de producción: ALLOWED_ORIGINS sólo tenía localhost, así que el CORS real no permitía https://sebastisnzoth.github.io y el preflight OPTIONS no devolvía los métodos.",
+          "fix": "local-e2e.yml exporta los mismos ALLOWED_ORIGINS que producción (Pages + Vercel) más el origen local del runner.",
+          "verified": "PENDIENTE de la siguiente ejecución"
+        },
+        {
+          "item": "api-suites s2_auth_b (2)",
+          "cause": "ADMIN_BOOTSTRAP_EXPIRES_AT no estaba configurado en el job, y la suite exige que el token de activación tenga plazo vigente.",
+          "fix": "El paso de secretos efímeros genera ADMIN_BOOTSTRAP_EXPIRES_AT = ahora + 7 días (sin tocar el acceso del propietario).",
+          "verified": "PENDIENTE de la siguiente ejecución"
+        },
+        {
+          "item": "browser-local 08",
+          "cause": "Defecto del ARNÉS: sessionStorage sobrevive a la navegación, así que la \"segunda sesión\" de la prueba entraba sola en la administración y #login-senha nunca aparecía.",
+          "fix": "login() distingue los dos casos (sesión vigente / formulario) y el control 08 limpia sessionStorage antes de volver a entrar: la recarga es una sesión NUEVA de verdad.",
+          "verified": "PENDIENTE de la siguiente ejecución"
+        },
+        {
+          "item": "browser-local 19",
+          "cause": "Defecto del ARNÉS: creaba el servicio A y comprobaba que el solapado B era rechazado (409), pero entonces B nunca existía; al reprogramar A no había conflicto que mostrar.",
+          "fix": "B se graba con ignore_conflicts=true (el solapamiento real existe), se comprueba el 409 sin excepción, el aviso en la ventana y que la excepción explícita \"Reprogramar mesmo assim\" guarda 15:30–17:30.",
+          "verified": "PENDIENTE de la siguiente ejecución"
+        },
+        {
+          "item": "browser-local 21",
+          "cause": "La ventana de conversión no se cerraba: el envío fue rechazado y el arnés sólo informaba un timeout sin motivo. Dos causas posibles confirmadas por código: (a) clicar el chip de responsable mientras la caja de huecos libres se repinta (carrera) y (b) .modal .chip ambiguo entre los chips de huecos y los de responsables.",
+          "fix": "Se espera a que la consulta de jornadas termine antes de tocar nada; el chip se busca sólo dentro del grupo role=group y se comprueba aria-pressed=true; el cierre se espera junto con el aviso de la ventana y se registra la respuesta HTTP real del convert. Si vuelve a fallar, la anotación dirá el mensaje del servidor.",
+          "verified": "PENDIENTE de la siguiente ejecución"
+        }
+      ],
+      "notes": "El paso de navegador falló con 27/30; prepare, superficie y DOM (jsdom) pasaron. Los artefactos y capturas de CI no se pueden descargar desde el sandbox (host de blob fuera de la lista permitida), así que el diagnóstico salió de las anotaciones y del comentario del PR."
+    },
+    {
+      "workflow": "e2e-api.yml (job surface contra producción)",
+      "run_id": 48416621272,
+      "commit": "724d41c",
+      "conclusion": "failure",
+      "cause": "Producción todavía sirve V1.0 mientras el arnés ya exige la identidad V1.1 (\"Agenda de Faxinas\" + #calendario).",
+      "fix": "Puerta de versión del despliegue: se compara /api/health.version con package.json; si producción va por detrás, ese control se registra OMITIDO con su motivo y los demás (rutas retiradas, cabeceras, índice, agenda real) siguen corriendo. Después del deploy las versiones coinciden y se evalúa de verdad.",
+      "verified": "PENDIENTE de la siguiente ejecución"
+    },
+    {
+      "workflow": "e2e.yml (Playwright contra producción)",
+      "run_id": 48416621285,
+      "commit": "724d41c",
+      "conclusion": "failure",
+      "cause": "Mismo desorden de despliegue: 3 controles V1.1 contra una producción en V1.0 (identidad, módulos administrativos, \"Selecione seu nome\").",
+      "fix": "La misma puerta de versión: cada origen se registra BLOCKED con el motivo y el arnés no inventa resultados; el comentario del PR lo dice explícitamente. Después del deploy (push a main / despacho manual) todos los controles corren.",
+      "verified": "PENDIENTE de la siguiente ejecución"
+    }
+  ],
+  "app_defects_found_by_tests": [
+    {
+      "id": "D-field-label",
+      "where": "site/assets/js/dom.js → field()",
+      "defect": "field() envolvía SIEMPRE el control en un <label>. Con un grupo de botones (el selector de funcionarios, .chips[role=group]) el <label> sin for adopta el primer elemento rotulable descendiente —el primer funcionario— y cualquier toque en el texto del campo (\"Funcionários responsáveis\" o la dica \"Obrigatórios quando o horário está confirmado.\") marca o desmarca a ese funcionario sin que nadie lo haya elegido.",
+      "impact": "En el móvil es fácil tocar el texto del campo: se atribuía Melisa (la primera) sola, y el servicio quedaba con una responsable que nadie eligió. En escritorio, el mismo clic silencioso.",
+      "fix": "field() sólo usa <label> cuando el control es UN elemento rotulable (input/select/textarea/button); con grupos usa <div class=\"field\"> (el CSS ya se basa en la clase, no en la etiqueta). Afecta también al selector de clientes y a la lista de atribución, que tenían el mismo defecto.",
+      "verified": "dom-local.mjs D17 lo comprueba estructuralmente (el grupo no está dentro de ningún <label> y su campo es un DIV): 18/18 PASS en local. En Chromium lo cubre el control 21 (atribuir desde la ventana de conversión)."
+    }
+  ]
 }

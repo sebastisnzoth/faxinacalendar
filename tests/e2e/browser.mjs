@@ -60,6 +60,9 @@ const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
 };
 const MODE = 'emulacao (Playwright + Chromium headless)';
+// Versión que este commit declara: la puerta de despliegue la compara con la que sirve
+// producción (`GET /api/health`).
+const EXPECTED_VERSION = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
 
 const results = [];
 
@@ -188,7 +191,32 @@ async function main() {
   const config = configRes.ok ? await configRes.json() : null;
   console.log('API /config →', config ? JSON.stringify(config) : `indisponível (${configRes.error || configRes.status})`);
 
+  /*
+   * PUERTA DE VERSIÓN DEL DESPLIEGUE (la misma regla que en retired-surface.mjs)
+   * ---------------------------------------------------------------------------
+   * Este arnés verifica PRODUCCIÓN. Si producción todavía sirve una versión anterior a
+   * la de este commit —un pull_request, o el hueco entre el merge y el deploy—, los
+   * controles de la interfaz nueva no se pueden evaluar: se registran BLOCKED con su
+   * motivo y el arnés no inventa resultados. Ni rojo falso (culpar al código de un deploy
+   * pendiente) ni verde falso (dar por verificada una interfaz que no está servida).
+   * Después del deploy, las versiones coinciden y todos los controles corren de verdad.
+   */
+  const healthRes = await fetch(`${API}/health`).catch((err) => ({ ok: false, error: err.message }));
+  const health = healthRes.ok ? await healthRes.json().catch(() => null) : null;
+  const deployedVersion = health?.version || null;
+  const deployPending = deployedVersion !== EXPECTED_VERSION;
+  const deployReason = deployedVersion
+    ? `produção serve v${deployedVersion} e este commit declara v${EXPECTED_VERSION}: a superfície nova verifica-se depois do deploy`
+    : `não foi possível ler a versão de produção (${API}/health → ${healthRes.error || healthRes.status || 'sem versão'}); nada se dá por verificado`;
+  console.log(`API /health → versión desplegada ${deployedVersion || 'desconhecida'} · commit bajo prueba v${EXPECTED_VERSION} · deploy pendiente: ${deployPending ? 'SI' : 'não'}`);
+  if (deployPending) console.log(`::warning title=E2E navegador: deploy pendiente::${deployReason}`);
+
   for (const target of TARGETS) {
+    if (deployPending) {
+      record(target.key, 'desktop', `Superfície de ${target.key} (deploy pendiente)`, 'BLOCKED', deployReason);
+      continue;
+    }
+
     /* -------------------------------------------------------- carregamento */
     await check(browser, target, 'desktop', 'A página carrega e mostra a identidade do produto (V1.1: "Agenda de Faxinas")', async (page) => {
       await gotoApp(page, target.base);
@@ -974,6 +1002,11 @@ async function main() {
     total: results.length,
     pass: results.filter((r) => r.status === 'PASS').length,
     fail: results.filter((r) => r.status === 'FAIL').length,
+    blocked: results.filter((r) => r.status === 'BLOCKED').length,
+    expected_version: EXPECTED_VERSION,
+    deployed_version: deployedVersion,
+    deploy_pending: deployPending,
+    deploy_reason: deployPending ? deployReason : null,
     finished_at: new Date().toISOString(),
     api_config: config,
   };

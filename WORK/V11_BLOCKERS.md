@@ -72,3 +72,19 @@ Esa ejecución local destapó tres defectos reales que ya están corregidos y do
 `V11_PROGRESS.md`: `repo.splitTask()` no gravaba los vínculos del servicio nuevo, la cadena de
 migraciones no activaba el RLS de `employees`/`tasks`/`assignments` (nueva migración 007,
 idempotente) y `auth.bootstrap` podía sobrescribir una contraseña ya definida.
+
+### B04 — Artefactos y capturas de Actions no descargables desde el sandbox → CERRADO
+
+Para diagnosticar los 3 fallos del paso de navegador (run `48416621283`) hacía falta ver las
+capturas `fail-08/19/21-desktop.png` del artefacto `v11-local-e2e-2`. `gh api .../artifacts/<id>/zip`
+redirige a `productionresultssa19.blob.core.windows.net`, un host fuera de la lista de salida
+permitida: la descarga no llega a empezar. **Resuelto por otra vía**: el diagnóstico salió de
+`gh api .../check-runs/<job_id>/annotations` (mensajes y *call logs* de Playwright) y del
+comentario que `report-comment.mjs` publica en el PR, más la reproducción del mismo flujo en
+jsdom contra la aplicación real (`dom-debug4.mjs`, temporal, ya borrado), que acotó el fallo a
+la interacción y no a la lógica. Como consecuencia se endureció el arnés: ningún control puede
+ya terminar en un timeout mudo — o la ventana se cierra, o se informa el aviso que la propia
+interfaz mostró y la respuesta HTTP real del servidor.
+
+Límite que sigue en pie: desde el sandbox no se puede descargar ningún artefacto de Actions ni
+leer los logs completos de un job; sólo anotaciones, comentarios de PR y estados de checks.
