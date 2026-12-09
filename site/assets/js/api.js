@@ -108,6 +108,7 @@ export const api = {
     request('/auth/password', { method: 'POST', auth: true, body: { current_password, new_password } }),
 
   overview: () => request('/admin/overview', { auth: true }),
+  indicators: (params) => request('/admin/indicators', { auth: true, query: params }),
   audit: (limit = 25) => request('/admin/audit', { auth: true, query: { limit } }),
   conflicts: (from, to) => request('/admin/conflicts', { auth: true, query: { from, to } }),
 
@@ -127,6 +128,8 @@ export const api = {
     query: unlock ? { confirm_unlock: unlock.confirm_unlock, unlock_reason: unlock.unlock_reason } : null,
   }),
   rescheduleTask: (id, body) => request(`/admin/tasks/${id}/reschedule`, { method: 'POST', auth: true, body }),
+  // V1.1 — separa um serviço que atende vários clientes no mesmo horário (ação administrativa).
+  splitTask: (id, body) => request(`/admin/tasks/${id}/split`, { method: 'POST', auth: true, body }),
 
   /* ------------------------------------- módulos de serviços de limpeza */
   listClients: (params) => request('/admin/clients', { auth: true, query: params }),

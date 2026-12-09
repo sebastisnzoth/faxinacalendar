@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#059669">
-  <meta name="description" content="Faxina Calendar — agenda pública de tarefas da equipe de limpeza. Visualização por dia, semana e mês.">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="description" content="Agenda de Faxinas — consulta de serviços por dia, semana e mês, com responsáveis e disponibilidade da equipe.">
   <meta name="color-scheme" content="light">
-  <title>Faxina Calendar — Agenda de tarefas</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23059669'/%3E%3Cpath d='M8 12h16M8 18h10M8 24h6' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Agenda de Faxinas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M8 12h16M8 18h10M8 24h6' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="assets/css/app.css">
   <script type="module" src="assets/js/app.js"></script>
 </head>
@@ -24,7 +24,7 @@
           </svg>
         </span>
         <span class="brand__text">
-          <strong>Faxina</strong> Calendar
+          <strong id="titulo-app">Agenda de Faxinas</strong>
         </span>
       </div>
 
@@ -37,7 +37,7 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"></path>
           </svg>
-          <span>Administração</span>
+          <span>Entrar</span>
         </button>
       </div>
     </div>
@@ -47,16 +47,22 @@
     <!-- ------------------------------------------------- calendário público -->
     <section id="view-publico" class="view" aria-labelledby="titulo-publico">
       <div class="view__head">
-        <h1 id="titulo-publico" class="view__title">Agenda de tarefas</h1>
-        <p class="view__subtitle">Consulta pública, somente leitura. Atualiza automaticamente a cada 60 segundos. Dados de clientes não são exibidos aqui.</p>
+        <h1 id="titulo-publico" class="view__title">Agenda de Faxinas</h1>
+        <p class="view__subtitle">Consulta da equipe, somente leitura. Nomes de clientes e endereços não aparecem aqui.</p>
       </div>
 
-      <div class="toolbar" role="group" aria-label="Navegação do calendário">
+      <!-- V1.1 — a primeira coisa que a pessoa vê: escolher o próprio nome. -->
+      <div id="selecione-nome" class="picker" role="group" aria-labelledby="titulo-picker">
+        <h2 id="titulo-picker" class="picker__title">Selecione seu nome</h2>
+        <div id="chips-funcionarios" class="chips chips--big" aria-label="Selecione seu nome"></div>
+      </div>
+
+      <div class="toolbar" role="group" aria-label="Navegação da agenda">
         <div class="toolbar__row">
           <button id="btn-hoje" class="btn btn--primary" type="button">Hoje</button>
           <div class="seg" role="group" aria-label="Modo de visualização">
-            <button class="seg__btn is-active" type="button" data-view="day" aria-pressed="true">Dia</button>
-            <button class="seg__btn" type="button" data-view="week" aria-pressed="false">Semana</button>
+            <button class="seg__btn" type="button" data-view="day" aria-pressed="false">Dia</button>
+            <button class="seg__btn is-active" type="button" data-view="week" aria-pressed="true">Semana</button>
             <button class="seg__btn" type="button" data-view="month" aria-pressed="false">Mês</button>
             <button class="seg__btn" type="button" data-view="availability" aria-pressed="false">Disponibilidade</button>
           </div>
@@ -71,27 +77,23 @@
             </button>
           </div>
           <label class="field field--inline">
-            <span class="field__label" id="rotulo-data">Ir para a data</span>
+            <span class="field__label" id="rotulo-data">Data</span>
             <input id="input-data" class="input" type="date" aria-labelledby="rotulo-data">
           </label>
-          <p id="rotulo-periodo" class="toolbar__period" aria-live="polite">—</p>
+          <label class="field field--inline field--inline-grow">
+            <span class="field__label" id="rotulo-funcionario">Funcionário</span>
+            <select id="select-funcionario" class="input" aria-labelledby="rotulo-funcionario">
+              <option value="">Todos</option>
+            </select>
+          </label>
         </div>
+        <p id="rotulo-periodo" class="toolbar__period" aria-live="polite">—</p>
       </div>
 
-      <div class="filters">
-        <label class="field field--inline">
-          <span class="field__label" id="rotulo-funcionario">Filtrar por funcionário</span>
-          <select id="select-funcionario" class="input" aria-labelledby="rotulo-funcionario">
-            <option value="">Todos</option>
-          </select>
-        </label>
-        <div id="chips-funcionarios" class="chips" aria-label="Funcionários"></div>
-      </div>
+      <!-- V1.1 — nunca uma tela vazia que sugira falta de registros. -->
+      <div id="proxima-data" class="next-hint" hidden></div>
 
       <div id="legenda" class="legend" role="note" aria-label="Legenda de cores e símbolos">
-        <span class="legend__item legend__item--free" data-legend="disponivel">
-          <span class="legend__swatch" aria-hidden="true"></span>Disponibilidade confirmada
-        </span>
         <span class="legend__item legend__item--fixed" data-legend="fixo">
           <span class="legend__swatch" aria-hidden="true"></span>Serviço fixo
         </span>
@@ -99,7 +101,10 @@
           <span class="legend__swatch" aria-hidden="true"></span>Serviço extra
         </span>
         <span class="legend__item legend__item--pending" data-legend="pendente">
-          <span class="legend__swatch" aria-hidden="true"></span>Pendência / a confirmar
+          <span class="legend__swatch" aria-hidden="true"></span>Pendência / sem responsável
+        </span>
+        <span class="legend__item legend__item--free" data-legend="disponivel">
+          <span class="legend__swatch" aria-hidden="true"></span>Disponibilidade confirmada
         </span>
         <span class="legend__item legend__item--conflict" data-legend="conflito">
           <span class="legend__swatch" aria-hidden="true"></span>Conflito de horário
@@ -118,7 +123,7 @@
         </div>
       </div>
 
-      <p id="aviso-vazio" class="empty" hidden>Nenhuma tarefa encontrada neste período.</p>
+      <p id="aviso-vazio" class="empty" hidden></p>
       <p id="aviso-erro" class="alert alert--error" role="alert" hidden></p>
       <footer class="footnote">
         <span id="ultima-atualizacao">—</span>
@@ -131,33 +136,31 @@
     <section id="view-admin" class="view" hidden aria-labelledby="titulo-admin">
       <div class="view__head view__head--row">
         <div>
-          <h1 id="titulo-admin" class="view__title">Painel administrativo</h1>
+          <h1 id="titulo-admin" class="view__title">Agenda de Faxinas</h1>
           <p class="view__subtitle">
             Sessão de <strong id="admin-usuario">—</strong>
             <span id="admin-expira" class="muted"></span>
           </p>
         </div>
-        <button id="btn-voltar-publico" class="btn btn--outline" type="button">Ver agenda pública</button>
+        <button id="btn-voltar-publico" class="btn btn--outline" type="button">Ver agenda da equipe</button>
       </div>
 
-      <nav class="tabs" role="tablist" aria-label="Seções do painel">
-        <button class="tabs__btn is-active" type="button" role="tab" data-panel="overview" aria-selected="true">Visão geral</button>
+      <!-- V1.1 — indicadores operacionais: cada um abre exatamente os seus registros. -->
+      <div id="indicadores" class="indicators" role="group" aria-label="Indicadores operacionais"></div>
+
+      <nav class="tabs" role="tablist" aria-label="Módulos">
+        <button class="tabs__btn is-active" type="button" role="tab" data-panel="agenda" aria-selected="true">Agenda</button>
         <button class="tabs__btn" type="button" role="tab" data-panel="employees" aria-selected="false">Funcionários</button>
         <button class="tabs__btn" type="button" role="tab" data-panel="clients" aria-selected="false">Clientes</button>
-        <button class="tabs__btn" type="button" role="tab" data-panel="tasks" aria-selected="false">Agendamentos</button>
         <button class="tabs__btn" type="button" role="tab" data-panel="requests" aria-selected="false">Pendências</button>
-        <button class="tabs__btn" type="button" role="tab" data-panel="availability" aria-selected="false">Disponibilidade</button>
-        <button class="tabs__btn" type="button" role="tab" data-panel="calendar" aria-selected="false">Calendário</button>
-        <button class="tabs__btn tabs__btn--danger" type="button" role="tab" data-panel="logout" aria-selected="false">Sair</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="settings" aria-selected="false">Configurações</button>
       </nav>
 
-      <div id="panel-overview" class="panel" role="tabpanel"></div>
+      <div id="panel-agenda" class="panel" role="tabpanel"></div>
       <div id="panel-employees" class="panel" role="tabpanel" hidden></div>
       <div id="panel-clients" class="panel" role="tabpanel" hidden></div>
-      <div id="panel-tasks" class="panel" role="tabpanel" hidden></div>
       <div id="panel-requests" class="panel" role="tabpanel" hidden></div>
-      <div id="panel-availability" class="panel" role="tabpanel" hidden></div>
-      <div id="panel-calendar" class="panel" role="tabpanel" hidden></div>
+      <div id="panel-settings" class="panel" role="tabpanel" hidden></div>
 
       <div id="admin-msg" class="admin-msg" role="status" aria-live="polite"></div>
     </section>
@@ -166,7 +169,7 @@
     <section id="view-login" class="view" hidden aria-labelledby="titulo-login">
       <div class="card card--center">
         <h1 id="titulo-login" class="view__title">Acesso administrativo</h1>
-        <p class="view__subtitle">Área restrita ao administrador do Faxina Calendar. Não há cadastro público.</p>
+        <p class="view__subtitle">Área restrita a quem organiza a agenda. Ao entrar, a agenda semanal abre direto.</p>
         <div id="login-slot"></div>
       </div>
     </section>
