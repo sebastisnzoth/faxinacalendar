@@ -1,10 +1,19 @@
-// Painel administrativo: Visão geral, Funcionários, Tarefas, Calendário e Sair.
-// Toda persistência é atômica no Neon via API autenticada.
+// Módulos administrativos da V1.1: Agenda, Funcionários, Clientes, Pendências e
+// Configurações. Toda persistência é atômica no Neon via API autenticada; nada é
+// gravado no navegador.
+//
+// As funções de V1.0 (taskModal, rescheduleModal, convertModal, employeeModal,
+// clientModal, requestModal, availabilityModal, timeOffModal) continuam a ser a
+// única forma de editar registros: a V1.1 acrescenta a agenda semanal, a atribuição
+// direta de responsáveis, os indicadores e a separação de serviços agrupados.
 
 import { api, ApiError } from './api.js';
 import { el, clear, qs, toast, openModal, closeModal, confirmDialog, spinner, emptyState, personChip, field } from './dom.js';
 import * as dates from './dates.js';
-import { render as renderCalendar, renderAvailability, rangeFor, shiftDate, periodLabel } from './calendar.js';
+import {
+  render as renderCalendar, renderAvailability, rangeFor, shiftDate, periodLabel,
+  renderDay, renderWeek, renderMonth, renderWeekStaff, serviceCard, timeLabel,
+} from './calendar.js';
 import { openPasswordModal, doLogout, getSession } from './auth.js';
 
 const PALETTE = [
@@ -145,6 +154,27 @@ export function renderEmployees(container, { onRequireAuth } = {}) {
   });
   includeInactive.addEventListener('change', load);
 
+  /*
+   * V1.1 — as funcionalidades avançadas vivem DENTRO do módulo, não em painéis
+   * separados: jornadas, horários livres confirmados e ausências ficam numa seção
+   * recolhida que só consulta a API quando é aberta.
+   */
+  const availabilitySlot = el('div', { class: 'drawer__body' });
+  let availabilityLoaded = false;
+  const availabilityDrawer = el('details', { class: 'drawer', 'data-section': 'disponibilidade' }, [
+    el('summary', { class: 'drawer__toggle' }, [
+      el('span', { text: 'Jornadas, horários livres e ausências' }),
+      el('span', { class: 'drawer__chevron', 'aria-hidden': 'true', text: '▾' }),
+    ]),
+    availabilitySlot,
+  ]);
+  availabilityDrawer.addEventListener('toggle', () => {
+    if (availabilityDrawer.open && !availabilityLoaded) {
+      availabilityLoaded = true;
+      renderAvailabilityAdmin(availabilitySlot, { onRequireAuth });
+    }
+  });
+
   container.append(
     el('div', { class: 'panel__head' }, [
       el('h2', { class: 'panel__title', text: 'Funcionários' }),
@@ -155,10 +185,15 @@ export function renderEmployees(container, { onRequireAuth } = {}) {
       el('label', { class: 'check' }, [includeInactive, el('span', { text: 'Incluir desativados' })]),
     ]),
     list,
+    availabilityDrawer,
+    el('p', {
+      class: 'muted',
+      text: 'A semana por funcionário (serviços, horários ocupados e livres confirmados) está na Agenda, em "Por funcionário".',
+    }),
   );
 
   load();
-  return { reload: load };
+  return { reload: load, openAvailability: () => { availabilityDrawer.open = true; } };
 }
 
 function employeeRow(employee, reload) {
@@ -317,178 +352,6 @@ function employeeModal({ employee = null, onSaved } = {}) {
   openModal({ title: employee ? `Editar ${employee.name}` : 'Novo funcionário', body: form });
 }
 
-/* ---------------------------------------------------------------- tarefas */
-
-export function renderTasks(container, { onRequireAuth } = {}) {
-  clear(container);
-  const today = dates.todayISO();
-  const fromInput = el('input', { class: 'input', id: 'task-from', type: 'date', value: dates.addDays(today, -7) });
-  const toInput = el('input', { class: 'input', id: 'task-to', type: 'date', value: dates.addDays(today, 60) });
-  const employeeSelect = el('select', { class: 'input', id: 'task-employee' }, [el('option', { value: '', text: 'Todos os funcionários' })]);
-  const list = el('div', { class: 'list' });
-  const newButton = el('button', { class: 'btn btn--primary', type: 'button', text: '+ Nova tarefa' });
-  let employees = [];
-
-  async function loadEmployees() {
-    try {
-      const data = await api.listEmployees({ include_inactive: true });
-      employees = data.employees;
-      clear(employeeSelect);
-      employeeSelect.append(el('option', { value: '', text: 'Todos os funcionários' }));
-      for (const employee of employees) {
-        employeeSelect.append(el('option', { value: String(employee.id), text: employee.name }));
-      }
-    } catch (err) {
-      toast(errorMessage(err), 'error');
-    }
-  }
-
-  async function load() {
-    clear(list);
-    list.append(spinner());
-    try {
-      const data = await api.listTasks({
-        from: fromInput.value,
-        to: toInput.value,
-        employee_id: employeeSelect.value || null,
-        service_kind: kindSelect.value || null,
-        status: statusSelect.value || null,
-        expand: expandCheck.checked ? 'series' : null,
-      });
-      clear(list);
-      if (data.tasks.length === 0) {
-        list.append(emptyState('Nenhum agendamento no período.'));
-        return;
-      }
-      for (const task of data.tasks) list.append(taskRow(task, load));
-    } catch (err) {
-      clear(list);
-      list.append(el('p', { class: 'alert alert--error', text: errorMessage(err) }));
-      if (err instanceof ApiError && err.status === 401) onRequireAuth?.();
-    }
-  }
-
-  newButton.addEventListener('click', async () => {
-    if (employees.length === 0) await loadEmployees();
-    taskModal({ employees, onSaved: load });
-  });
-  newButton.textContent = '+ Novo agendamento';
-  fromInput.addEventListener('change', load);
-  toInput.addEventListener('change', load);
-  employeeSelect.addEventListener('change', load);
-
-  const kindSelect = el('select', { class: 'input', id: 'task-kind-filter' }, [
-    el('option', { value: '', text: 'Todos os tipos' }),
-    el('option', { value: 'fixo', text: 'Serviços fixos' }),
-    el('option', { value: 'extra', text: 'Serviços extras' }),
-  ]);
-  const statusSelect = el('select', { class: 'input', id: 'task-status-filter' }, [
-    el('option', { value: '', text: 'Todas as situações' }),
-    el('option', { value: 'confirmado', text: 'Confirmados' }),
-    el('option', { value: 'pendente', text: 'Pendentes' }),
-    el('option', { value: 'cancelado', text: 'Cancelados' }),
-  ]);
-  const expandCheck = el('input', { type: 'checkbox', id: 'task-expand-series' });
-  kindSelect.addEventListener('change', load);
-  statusSelect.addEventListener('change', load);
-  expandCheck.addEventListener('change', load);
-
-  container.append(
-    el('div', { class: 'panel__head' }, [el('h2', { class: 'panel__title', text: 'Agendamentos' }), newButton]),
-    el('div', { class: 'card searchbar' }, [
-      field({ label: 'De', control: fromInput, forId: 'task-from' }),
-      field({ label: 'Até', control: toInput, forId: 'task-to' }),
-      field({ label: 'Funcionário', control: employeeSelect, forId: 'task-employee' }),
-      field({ label: 'Tipo', control: kindSelect, forId: 'task-kind-filter' }),
-      field({ label: 'Situação', control: statusSelect, forId: 'task-status-filter' }),
-      el('label', { class: 'check' }, [expandCheck, el('span', { text: 'Expandir recorrências confirmadas no período' })]),
-    ]),
-    list,
-  );
-
-  loadEmployees().then(load);
-  return { reload: load };
-}
-
-function taskRow(task, reload) {
-  const clients = task.clients || [];
-  return el('div', { class: `row-item row-item--${task.service_kind || 'extra'}${task.protected_date ? ' row-item--protected' : ''}`, 'data-kind': task.service_kind || 'extra', 'data-protected': task.protected_date ? 'true' : 'false' }, [
-    el('div', { class: 'row-item__main' }, [
-      el('span', { class: 'row-item__dot', style: { background: task.employees?.[0]?.color || (task.service_kind === 'fixo' ? '#0ea5e9' : '#f97316') } }),
-      el('div', {}, [
-        el('div', { class: 'row-item__title' }, [
-          task.protected_date ? el('span', { class: 'lock', 'aria-hidden': 'true', title: 'Data protegida', text: '🔒' }) : null,
-          el('span', { text: task.title }),
-          task.occurrence ? el('span', { class: 'badge badge--occurrence', text: `Recorrência (origem ${dates.formatMedium(task.anchor_date)})` }) : null,
-        ]),
-        el('div', { class: 'row-item__meta' }, [
-          el('span', { text: `${dates.formatMedium(task.date)} • ${task.start_time && task.end_time ? `${task.start_time}–${task.end_time}` : 'horário a confirmar'}` }),
-          clients.length ? el('span', { text: `Cliente(s): ${clients.map((c) => c.name).join(', ')}` }) : null,
-          el('span', { text: task.location ? `${task.location_public ? '' : '(privado) '}${task.location}` : 'Endereço não informado' }),
-          task.recurrence ? el('span', { text: `Recorrência: ${task.recurrence}${task.recurrence_confirmed ? ' (confirmada)' : ' (a confirmar)'}` }) : null,
-          task.description ? el('span', { text: task.description }) : null,
-          task.notes ? el('span', { text: `Observações: ${task.notes}` }) : null,
-          (task.pending_confirmations || []).length ? el('span', { class: 'pending-note', text: `Pendente de confirmação: ${task.pending_confirmations.join(', ')}` }) : null,
-        ]),
-      ]),
-      el('div', { class: 'row-item__badges' }, [
-        kindBadge(task.service_kind),
-        protectedBadge(task),
-        pendingBadge(task),
-        task.status && task.status !== 'confirmado' ? el('span', { class: 'badge badge--pending', text: task.status }) : null,
-        el('span', { class: `badge ${task.location_public ? 'badge--on' : 'badge--off'}`, text: task.location_public ? 'Local público' : 'Local privado' }),
-        el('span', { class: `badge ${task.title_public === false ? 'badge--off' : 'badge--on'}`, text: task.title_public === false ? 'Título privado' : 'Título público' }),
-      ]),
-    ]),
-    el('div', { class: 'task-card__people' }, (task.employees || []).length
-      ? (task.employees || []).map((person) => personChip(person))
-      : [el('span', { class: 'muted', text: 'Responsáveis a confirmar' })]),
-    el('div', { class: 'row-item__actions' }, [
-      el('button', { class: 'btn btn--outline btn--sm', type: 'button', text: 'Editar', onClick: () => taskModal({ task, onSaved: reload }) }),
-      task.occurrence
-        ? null
-        : el('button', { class: 'btn btn--outline btn--sm', type: 'button', text: 'Reprogramar', onClick: () => rescheduleModal({ task, onSaved: reload }) }),
-      el('button', {
-        class: 'btn btn--danger btn--sm',
-        type: 'button',
-        text: 'Eliminar',
-        onClick: async () => {
-          const ok = await confirmDialog({
-            title: task.protected_date ? '🔒 Eliminar data protegida' : 'Eliminar agendamento',
-            message: task.protected_date
-              ? `"${task.title}" (${dates.formatMedium(task.date)}) é um compromisso fixo protegido. Eliminar exige registrar o motivo da exceção.`
-              : `Eliminar "${task.title}" de ${dates.formatMedium(task.date)}? Esta ação remove também as atribuições.`,
-            confirmLabel: 'Eliminar',
-            danger: true,
-          });
-          if (!ok) return;
-          try {
-            if (task.protected_date) {
-              const reason = await promptReason({
-                title: 'Motivo da exceção',
-                message: '🔒 Data protegida: registre por que este compromisso fixo está sendo excluído. O motivo fica na trilha de auditoria.',
-              });
-              if (!reason) return;
-              await api.deleteTask(task.id, { confirm_unlock: true, unlock_reason: reason });
-            } else {
-              await api.deleteTask(task.id);
-            }
-            toast('Agendamento eliminado.', 'ok');
-            reload();
-          } catch (err) {
-            if (err instanceof ApiError && err.status === 423) {
-              toast('Data protegida: confirme o motivo da exceção para eliminar.', 'error');
-              return;
-            }
-            toast(errorMessage(err), 'error');
-          }
-        },
-      }),
-    ]),
-  ]);
-}
-
-/** Pede um motivo auditável (usado para exceções em datas protegidas). */
 function promptReason({ title, message, label = 'Motivo', confirmLabel = 'Confirmar' }) {
   return new Promise((resolve) => {
     const input = el('input', { class: 'input', id: 'prompt-reason', type: 'text', maxlength: 300 });
@@ -595,6 +458,45 @@ function employeePicker(employees, selectedIds) {
   return { node: box, selected: () => [...chosen] };
 }
 
+/**
+ * V1.1 — seleção múltipla de CLIENTES.
+ *
+ * Um serviço pode atender vários clientes no mesmo horário (serviços agrupados).
+ * A edição usava um <select> de um cliente só: ao guardar, os outros vínculos do
+ * serviço eram perdidos em silêncio. Com botões de seleção os vínculos existentes
+ * aparecem marcados e só saem se o administrador os desmarcar.
+ */
+function clientPicker(clients, selectedIds) {
+  const chosen = new Set((selectedIds || []).map(Number));
+  const box = el('div', { class: 'chips', role: 'group', 'aria-label': 'Clientes atendidos' });
+
+  function repaint() {
+    clear(box);
+    for (const client of clients) {
+      const active = chosen.has(Number(client.id));
+      box.append(el('button', {
+        class: `chip${active ? ' is-active' : ''}${client.active ? '' : ' chip--off'}`,
+        type: 'button',
+        'aria-pressed': String(active),
+        'data-client-id': String(client.id),
+        onClick: () => {
+          if (active) chosen.delete(Number(client.id));
+          else chosen.add(Number(client.id));
+          repaint();
+        },
+      }, [
+        el('span', { class: 'chip__dot', style: { background: client.kind === 'fixo' ? '#0ea5e9' : '#f97316' }, 'aria-hidden': 'true' }),
+        el('span', { text: client.name }),
+        client.active ? null : el('span', { text: '(inativo)' }),
+      ]));
+    }
+    if (clients.length === 0) box.append(el('span', { class: 'muted', text: 'Nenhum cliente cadastrado.' }));
+  }
+
+  repaint();
+  return { node: box, selected: () => [...chosen] };
+}
+
 function conflictBox() {
   const box = el('div', { class: 'grid', hidden: true });
   return {
@@ -649,11 +551,12 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
     statusSelect.value = task?.status || 'confirmado';
 
     const clients = await loadClientsSafe();
-    const clientSelect = el('select', { class: 'input', id: 'task-cliente' }, [
-      el('option', { value: '', text: clients.length ? 'Sem cliente vinculado' : 'Nenhum cliente cadastrado' }),
-      ...clients.map((client) => el('option', { value: String(client.id), text: `${client.name} (${client.kind})` })),
-    ]);
-    clientSelect.value = task?.client_id ? String(task.client_id) : (task?.clients?.[0] ? String(task.clients[0].id) : '');
+    const clientPick = clientPicker(
+      clients,
+      (task?.clients || []).map((c) => c.id).length
+        ? (task?.clients || []).map((c) => c.id)
+        : (task?.client_id ? [task.client_id] : []),
+    );
 
     const titlePublic = el('input', { type: 'checkbox', id: 'task-titulo-publico', checked: task ? task.title_public !== false : true });
     const protectedCheck = el('input', { type: 'checkbox', id: 'task-protegida', checked: Boolean(task?.protected_date) });
@@ -706,7 +609,7 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
     const picker = employeePicker(list, task?.employees?.map((e) => e.id) || []);
     const conflicts = conflictBox();
     const errorBox = el('p', { class: 'alert alert--error', hidden: true, role: 'alert' });
-    const submit = el('button', { class: 'btn btn--primary', type: 'submit', text: task ? 'Salvar alterações' : 'Criar tarefa' });
+    const submit = el('button', { class: 'btn btn--primary', type: 'submit', text: task ? 'Salvar alterações' : 'Criar serviço' });
     const overrideButton = el('button', { class: 'btn btn--danger', type: 'button', text: 'Salvar mesmo assim', hidden: true });
 
     function payload(ignoreConflicts = false) {
@@ -724,7 +627,7 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
         time_confirmed: Boolean(confirmed),
         service_kind: kindSelect.value,
         status: statusSelect.value,
-        client_id: clientSelect.value ? Number(clientSelect.value) : null,
+        client_ids: clientPick.selected(),
         protected_date: protectedCheck.checked,
         protected_reason: protectedReason.value.trim(),
         recurrence: recurrenceSelect.value || null,
@@ -748,7 +651,7 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
       try {
         if (task) await api.updateTask(task.id, payload(ignoreConflicts));
         else await api.createTask(payload(ignoreConflicts));
-        toast(task ? 'Tarefa atualizada.' : 'Tarefa criada.', 'ok');
+        toast(task ? 'Serviço atualizado.' : 'Serviço criado.', 'ok');
         closeModal();
         onSaved?.();
       } catch (err) {
@@ -775,21 +678,67 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
 
     overrideButton.addEventListener('click', () => save(true));
 
+    /*
+     * Excluir um serviço continua possível (estava na lista de agendamentos de V1.0,
+     * agora recolhida dentro do módulo Agenda). Em data protegida pede motivo
+     * auditável, exatamente como a API exige.
+     */
+    async function removeService() {
+      const names = (task?.clients || []).map((c) => c.name).join(' e ') || task?.title || 'este serviço';
+      const ok = await confirmDialog({
+        title: 'Excluir serviço',
+        message: `Excluir o serviço de ${names} em ${dates.formatCardDate(task.date)}? Esta ação não pode ser desfeita.`,
+        confirmLabel: 'Excluir',
+        danger: true,
+      });
+      if (!ok) { taskModal({ task, employees: list, onSaved }); return; }
+      let unlock = null;
+      if (task.protected_date) {
+        const reason = await promptReason({
+          title: '🔒 Data protegida',
+          message: `${task.protected_reason || 'Este é um compromisso fixo do cliente.'} Para excluir é preciso registrar o motivo da exceção.`,
+          label: 'Motivo da exclusão',
+          confirmLabel: 'Excluir mesmo assim',
+        });
+        if (!reason) { taskModal({ task, employees: list, onSaved }); return; }
+        unlock = { confirm_unlock: true, unlock_reason: reason };
+      }
+      try {
+        await api.deleteTask(task.id, unlock);
+        toast('Serviço excluído.', 'ok');
+        closeModal();
+        onSaved?.();
+      } catch (err) {
+        toast(errorMessage(err), 'error');
+        taskModal({ task, employees: list, onSaved });
+      }
+    }
+
+    const deleteButton = task
+      ? el('button', {
+        class: 'btn btn--danger',
+        type: 'button',
+        'data-action': 'delete',
+        text: 'Excluir serviço',
+        onClick: removeService,
+      })
+      : null;
+
     const form = el('form', { class: 'grid', novalidate: true }, [
       field({ label: 'Título', control: titleInput, forId: 'task-titulo' }),
-      field({ label: 'Descrição', control: descInput, forId: 'task-descricao', hint: 'Visível apenas no painel administrativo.' }),
-      field({ label: 'Local', control: locInput, forId: 'task-local', hint: 'Endereços privados não aparecem na agenda pública.' }),
-      el('label', { class: 'check' }, [locPublic, el('span', { text: 'Exibir o local na agenda pública' })]),
+      field({ label: 'Descrição', control: descInput, forId: 'task-descricao', hint: 'Visível apenas para quem organiza a agenda.' }),
+      field({ label: 'Local', control: locInput, forId: 'task-local', hint: 'Endereços privados não aparecem na agenda da equipe.' }),
+      el('label', { class: 'check' }, [locPublic, el('span', { text: 'Exibir o local na agenda da equipe' })]),
       el('div', { class: 'grid grid--2' }, [
         field({ label: 'Tipo de serviço', control: kindSelect, forId: 'task-tipo' }),
         field({ label: 'Situação', control: statusSelect, forId: 'task-status' }),
-        field({ label: 'Cliente', control: clientSelect, forId: 'task-cliente', hint: 'O nome do cliente nunca aparece na agenda pública.' }),
+        field({ label: 'Clientes atendidos', control: clientPick.node, hint: 'Pode ser mais de um no mesmo horário. O nome do cliente nunca aparece na agenda da equipe.' }),
         field({ label: 'Data', control: dateInput, forId: 'task-data' }),
         field({ label: 'Horário inicial', control: startInput, forId: 'task-inicio' }),
         field({ label: 'Horário final', control: endInput, forId: 'task-fim' }),
       ]),
       el('label', { class: 'check' }, [timeKnown, el('span', { text: 'Horário confirmado (desmarque se ainda falta combinar o horário)' })]),
-      el('label', { class: 'check' }, [titlePublic, el('span', { text: 'Exibir o título na agenda pública' })]),
+      el('label', { class: 'check' }, [titlePublic, el('span', { text: 'Exibir o nome do serviço na agenda da equipe' })]),
       el('label', { class: 'check' }, [protectedCheck, el('span', { text: '🔒 Data protegida (compromisso fixo: alterar exige confirmação)' })]),
       field({ label: 'Motivo da proteção', control: protectedReason, forId: 'task-protegida-motivo' }),
       el('div', { class: 'grid grid--2' }, [
@@ -799,10 +748,11 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
       el('label', { class: 'check' }, [recurrenceConfirmed, el('span', { text: 'Frequência confirmada pelo proprietário' })]),
       field({ label: 'Funcionários responsáveis', control: picker.node, hint: 'Selecione um ou mais. Conflitos de horário são detectados automaticamente. Sem horário confirmado, pode ficar vazio.' }),
       unlockBox,
-      field({ label: 'Observações', control: notesInput, forId: 'task-notas', hint: 'Internas: nunca expostas na agenda pública.' }),
+      field({ label: 'Observações', control: notesInput, forId: 'task-notas', hint: 'Internas: nunca expostas na agenda da equipe.' }),
       conflicts.node,
       errorBox,
       el('div', { class: 'modal__foot' }, [
+        deleteButton,
         el('button', { class: 'btn btn--outline', type: 'button', text: 'Cancelar', onClick: closeModal }),
         overrideButton,
         submit,
@@ -814,7 +764,7 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
       save(false);
     });
 
-    openModal({ title: task ? `Editar agendamento #${task.id}` : 'Novo agendamento', body: form, size: 'wide' });
+    openModal({ title: task ? 'Editar serviço' : 'Novo serviço', body: form, size: 'wide' });
   };
 
   build();
@@ -841,7 +791,7 @@ function rescheduleModal({ task, onSaved }) {
         end_time: endInput.value,
         ignore_conflicts: ignoreConflicts,
       });
-      toast('Tarefa reprogramada.', 'ok');
+      toast('Horário alterado.', 'ok');
       closeModal();
       onSaved?.();
     } catch (err) {
@@ -859,7 +809,7 @@ function rescheduleModal({ task, onSaved }) {
   overrideButton.addEventListener('click', () => save(true));
 
   const form = el('form', { class: 'grid', novalidate: true }, [
-    el('p', { class: 'muted', text: `Alterar data e horário de "${task.title}".` }),
+    el('p', { class: 'muted', text: `Alterar data e horário de "${(task.clients || []).map((c) => c.name).join(' e ') || task.title}".` }),
     field({ label: 'Nova data', control: dateInput, forId: 're-data' }),
     field({ label: 'Novo horário inicial', control: startInput, forId: 're-inicio' }),
     field({ label: 'Novo horário final', control: endInput, forId: 're-fim' }),
@@ -877,72 +827,7 @@ function rescheduleModal({ task, onSaved }) {
     save(false);
   });
 
-  openModal({ title: 'Reprogramar tarefa', body: form });
-}
-
-/* ------------------------------------------------- calendário administativo */
-
-export function renderAdminCalendar(container, { onRequireAuth } = {}) {
-  clear(container);
-  let mode = 'month';
-  let date = dates.todayISO();
-  const canvas = el('div', { class: 'calendar' });
-
-  const prev = el('button', { class: 'btn btn--outline btn--icon', type: 'button', 'aria-label': 'Anterior', text: '‹' });
-  const next = el('button', { class: 'btn btn--outline btn--icon', type: 'button', 'aria-label': 'Seguinte', text: '›' });
-  const todayBtn = el('button', { class: 'btn btn--primary', type: 'button', text: 'Hoje' });
-  const label = el('p', { class: 'toolbar__period', text: '' });
-  const seg = el('div', { class: 'seg', role: 'group' }, ['day', 'week', 'month'].map((value) => el('button', {
-    class: `seg__btn${value === mode ? ' is-active' : ''}`,
-    type: 'button',
-    dataset: { view: value },
-    text: value === 'day' ? 'Dia' : value === 'week' ? 'Semana' : 'Mês',
-    onClick: () => {
-      mode = value;
-      for (const button of seg.querySelectorAll('.seg__btn')) {
-        button.classList.toggle('is-active', button.dataset.view === mode);
-      }
-      load();
-    },
-  })));
-
-  prev.addEventListener('click', () => { date = shiftDate(mode, date, -1); load(); });
-  next.addEventListener('click', () => { date = shiftDate(mode, date, 1); load(); });
-  todayBtn.addEventListener('click', () => { date = dates.todayISO(); load(); });
-
-  async function load() {
-    label.textContent = periodLabel(mode, date);
-    clear(canvas);
-    canvas.append(spinner());
-    const range = rangeFor(mode, date);
-    try {
-      const data = await api.listTasks({ from: range.from, to: range.to });
-      renderCalendar(canvas, {
-        mode,
-        date,
-        tasks: data.tasks,
-        privileged: true,
-        onSelect: (task) => taskModal({ task, employees: null, onSaved: load }),
-        onPickDay: (day) => { date = day; mode = 'day'; for (const button of seg.querySelectorAll('.seg__btn')) button.classList.toggle('is-active', button.dataset.view === 'day'); load(); },
-      });
-    } catch (err) {
-      clear(canvas);
-      canvas.append(el('p', { class: 'alert alert--error', text: errorMessage(err) }));
-      if (err instanceof ApiError && err.status === 401) onRequireAuth?.();
-    }
-  }
-
-  container.append(
-    el('div', { class: 'panel__head' }, [el('h2', { class: 'panel__title', text: 'Calendário administrativo' })]),
-    el('div', { class: 'toolbar' }, [
-      el('div', { class: 'toolbar__row' }, [todayBtn, seg]),
-      el('div', { class: 'toolbar__row' }, [prev, next, label]),
-    ]),
-    canvas,
-  );
-
-  load();
-  return { reload: load };
+  openModal({ title: 'Alterar horário', body: form });
 }
 
 /* ------------------------------------------------------------------- sair */
@@ -1185,7 +1070,7 @@ export function renderRequests(container, { onRequireAuth } = {}) {
 
   container.append(
     el('div', { class: 'panel__head' }, [el('h2', { class: 'panel__title', text: 'Pendências' }), newButton]),
-    el('p', { class: 'muted', text: 'Solicitações aparecem em amarelo. Use "Converter" para transformá-las em serviço agendado; o que ainda não se sabe fica marcado como pendente de confirmação.' }),
+    el('p', { class: 'muted', text: 'Pendências aparecem em amarelo. Use "Agendar" para movê-las para o calendário escolhendo a data e um horário livre confirmado.' }),
     el('div', { class: 'card searchbar' }, [
       field({ label: 'Situação', control: statusSelect, forId: 'request-status' }),
     ]),
@@ -1200,7 +1085,12 @@ function requestRow(item, reload) {
   const when = item.preferred_date
     ? `${dates.formatMedium(item.preferred_date)}${item.preferred_start ? ` • ${item.preferred_start}–${item.preferred_end}` : ' • horário a confirmar'}`
     : 'Sem data preferida';
-  return el('div', { class: 'row-item row-item--pendente', 'data-status': item.status }, [
+  // data-request-id: identifica a linha (acessibilidade, automação e depuração).
+  return el('div', {
+    class: 'row-item row-item--pendente',
+    'data-status': item.status,
+    'data-request-id': String(item.id),
+  }, [
     el('div', { class: 'row-item__main' }, [
       el('span', { class: 'row-item__dot', style: { background: '#f59e0b' } }),
       el('div', {}, [
@@ -1222,7 +1112,15 @@ function requestRow(item, reload) {
     el('div', { class: 'row-item__actions' }, [
       item.status === 'agendado'
         ? null
-        : el('button', { class: 'btn btn--primary btn--sm', type: 'button', text: 'Converter', onClick: () => convertModal({ request: item, onSaved: reload }) }),
+        : el('button', {
+          class: 'btn btn--primary btn--sm',
+          type: 'button',
+          'data-action': 'schedule-request',
+          'data-request-id': String(item.id),
+          text: 'Agendar',
+          title: 'Mover esta pendência para o calendário escolhendo data e horário',
+          onClick: () => convertModal({ request: item, onSaved: reload }),
+        }),
       el('button', { class: 'btn btn--outline btn--sm', type: 'button', text: 'Editar', onClick: () => requestModal({ request: item, onSaved: reload }) }),
       el('button', {
         class: 'btn btn--danger btn--sm',
@@ -1342,7 +1240,15 @@ function convertModal({ request, onSaved }) {
     const protectedCheck = el('input', { type: 'checkbox', id: 'convert-protegida' });
     const picker = employeePicker(employees, []);
     const errorBox = el('p', { class: 'alert alert--error', hidden: true, role: 'alert' });
-    const submit = el('button', { class: 'btn btn--primary', type: 'submit', text: 'Converter em agendamento' });
+    const slotBox = el('div', { class: 'grid', 'data-free-slots': 'true' });
+    const submit = el('button', { class: 'btn btn--primary', type: 'submit', 'data-action': 'schedule-request', text: 'Agendar' });
+    const keepAnyway = el('button', {
+      class: 'btn btn--danger',
+      type: 'button',
+      'data-action': 'ignore-conflicts',
+      text: 'Manter mesmo assim',
+      hidden: true,
+    });
 
     function syncTimes() {
       startInput.disabled = !timeKnown.checked;
@@ -1355,6 +1261,54 @@ function convertModal({ request, onSaved }) {
     timeKnown.addEventListener('change', syncTimes);
     syncTimes();
 
+    /*
+     * V1.1 — mover uma pendência para o calendário oferecendo apenas horários
+     * LIVRES CONFIRMADOS. Jornada não informada nunca aparece como livre.
+     */
+    async function loadSlots() {
+      const day = dateInput.value;
+      clear(slotBox);
+      if (!day || !timeKnown.checked) return;
+      slotBox.append(el('p', { class: 'muted', text: 'Consultando horários livres confirmados…' }));
+      try {
+        const grid = await api.availabilityGrid({ from: day, to: day });
+        clear(slotBox);
+        const options = [];
+        for (const entry of grid.employees || []) {
+          for (const cell of entry.days || []) {
+            for (const free of cell.free || []) {
+              options.push({ employee: entry.employee, start: free.start_time, end: free.end_time });
+            }
+          }
+        }
+        if (options.length === 0) {
+          slotBox.append(el('p', {
+            class: 'assign-note',
+            'data-no-slots': 'true',
+            text: 'Nenhum horário livre confirmado para esta data. Pode agendar com o horário que já combinou; jornadas não informadas não aparecem como livres.',
+          }));
+          return;
+        }
+        slotBox.append(el('span', { class: 'field__label', text: 'Horários livres confirmados (toque para usar)' }));
+        const chips = el('div', { class: 'chips' });
+        for (const option of options.slice(0, 24)) {
+          chips.append(el('button', {
+            class: 'chip',
+            type: 'button',
+            'data-slot': `${option.start}-${option.end}`,
+            'data-employee': option.employee.name,
+            text: `${option.employee.name} · ${option.start}–${option.end}`,
+            onClick: () => { startInput.value = option.start; endInput.value = option.end; },
+          }));
+        }
+        slotBox.append(chips);
+      } catch (_) {
+        clear(slotBox);
+      }
+    }
+    dateInput.addEventListener('change', loadSlots);
+    timeKnown.addEventListener('change', loadSlots);
+
     const form = el('form', { class: 'grid', novalidate: true }, [
       el('p', { class: 'muted', text: `Solicitação #${request.id}: ${request.description || request.contact_name || 'sem descrição'}` }),
       el('div', { class: 'grid grid--2' }, [
@@ -1365,19 +1319,21 @@ function convertModal({ request, onSaved }) {
         field({ label: 'Cliente', control: clientSelect, forId: 'convert-cliente' }),
       ]),
       el('label', { class: 'check' }, [timeKnown, el('span', { text: 'Horário já combinado (senão o serviço fica com horário a confirmar)' })]),
+      slotBox,
       el('label', { class: 'check' }, [protectedCheck, el('span', { text: '🔒 Marcar como data protegida' })]),
       field({ label: 'Funcionários responsáveis', control: picker.node, hint: 'Obrigatórios quando o horário está confirmado.' }),
       errorBox,
       el('div', { class: 'modal__foot' }, [
         el('button', { class: 'btn btn--outline', type: 'button', text: 'Cancelar', onClick: closeModal }),
+        keepAnyway,
         submit,
       ]),
     ]);
 
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
+    async function send(ignoreConflicts) {
       errorBox.hidden = true;
       submit.disabled = true;
+      keepAnyway.disabled = true;
       const confirmed = timeKnown.checked && startInput.value && endInput.value;
       try {
         const result = await api.convertRequest(request.id, {
@@ -1388,18 +1344,30 @@ function convertModal({ request, onSaved }) {
           service_kind: kindSelect.value,
           client_id: clientSelect.value ? Number(clientSelect.value) : null,
           protected_date: protectedCheck.checked,
+          ignore_conflicts: ignoreConflicts,
         });
-        toast(`Solicitação convertida no agendamento #${result.task.id}.`, 'ok');
+        toast(`Pendência agendada: serviço #${result.task.id} no calendário.`, 'ok');
         closeModal();
         onSaved?.();
       } catch (err) {
-        errorBox.textContent = errorMessage(err);
-        errorBox.hidden = false;
         submit.disabled = false;
+        keepAnyway.disabled = false;
+        if (err instanceof ApiError && err.status === 409) {
+          errorBox.textContent = `${err.message} Reveja o horário ou os responsáveis, ou confirme a exceção.`;
+          keepAnyway.hidden = false;
+        } else {
+          errorBox.textContent = errorMessage(err);
+          keepAnyway.hidden = true;
+        }
+        errorBox.hidden = false;
       }
-    });
+    }
 
-    openModal({ title: 'Converter pendência em agendamento', body: form, size: 'wide' });
+    form.addEventListener('submit', (event) => { event.preventDefault(); send(false); });
+    keepAnyway.addEventListener('click', () => send(true));
+
+    openModal({ title: 'Agendar pendência no calendário', body: form, size: 'wide' });
+    loadSlots();
   };
   build();
 }
@@ -1700,4 +1668,845 @@ function timeOffModal({ onSaved }) {
   build();
 }
 
+/* ==========================================================================
+   V1.1 — Agenda de Faxinas
+   A agenda é o centro do aplicativo: abre direto após o login, mostra a semana
+   de segunda a domingo e permite atribuir responsáveis a partir de cada cartão.
+   ========================================================================== */
+
+const KIND_LABEL = { fixo: 'Serviço fixo', extra: 'Serviço extra' };
+const RECURRENCE_LABEL = {
+  daily: 'Diária', weekly: 'Semanal', biweekly: 'Quinzenal', monthly: 'Mensal', annual: 'Anual',
+};
+
+/* ------------------------------------------------------------- indicadores */
+
+/**
+ * Quatro indicadores operacionais, todos calculados sobre dados reais pela API.
+ * Cada um é um atalho: ao tocar, abre exatamente os registros que conta.
+ */
+export function renderIndicators(container, { onOpen = null, onRequireAuth = null } = {}) {
+  let latest = null;
+
+  function paint(data) {
+    latest = data;
+    clear(container);
+    container.dataset.nextDate = data.next_service_date || '';
+    for (const item of data.indicators || []) {
+      container.append(el('button', {
+        class: `kpi kpi--${item.tone || 'info'}`,
+        type: 'button',
+        'data-key': item.key,
+        'data-total': String(item.total),
+        'aria-label': `${item.label}: ${item.total}. Abrir os registros.`,
+        title: item.note || `Abrir os registros de "${item.label}"`,
+        onClick: () => onOpen?.(item),
+      }, [
+        el('span', { class: 'kpi__value', text: String(item.total) }),
+        el('span', { class: 'kpi__label', text: item.label }),
+        item.key === 'free' ? el('span', { class: 'kpi__note', text: 'confirmados' }) : null,
+      ]));
+    }
+  }
+
+  async function load() {
+    try {
+      paint(await api.indicators({}));
+    } catch (err) {
+      clear(container);
+      container.append(el('p', { class: 'alert alert--error', role: 'alert', text: errorMessage(err) }));
+      if (err instanceof ApiError && err.status === 401) onRequireAuth?.();
+    }
+  }
+
+  load();
+  return { reload: load, data: () => latest };
+}
+
+/* ------------------------------------------------------------ módulo Agenda */
+
+/**
+ * Módulo Agenda: visões Dia / Semana / Mês, agrupamento por data ou por
+ * funcionário, filtros (funcionário, cliente, sem responsável) e criação de
+ * serviços. Os cartões oferecem Atribuir funcionário / Alterar horário / Editar.
+ */
+export function renderAgenda(container, ctx = {}) {
+  const { onRequireAuth = null, onChanged = null } = ctx;
+  const state = {
+    mode: ctx.mode || 'week',
+    group: ctx.group || 'date',
+    date: ctx.date || dates.todayISO(),
+    employeeId: ctx.employeeId ? String(ctx.employeeId) : '',
+    clientId: ctx.clientId ? String(ctx.clientId) : '',
+    unassigned: Boolean(ctx.unassigned),
+    tasks: [],
+    employees: [],
+    clients: [],
+    grid: null,
+    nextDate: null,
+    loading: false,
+  };
+
+  clear(container);
+  const body = el('div', { class: 'panel', 'data-agenda-body': 'true' });
+  const errorBox = el('p', { class: 'alert alert--error', role: 'alert', hidden: true });
+
+  /* ------------------------------------------------------------- controlos */
+  const modeButtons = new Map();
+  const groupButtons = new Map();
+  const dateInput = el('input', { class: 'input', id: 'agenda-data', type: 'date', 'aria-label': 'Data' });
+  const employeeSelect = el('select', { class: 'input', id: 'agenda-funcionario' });
+  const clientSelect = el('select', { class: 'input', id: 'agenda-cliente' });
+  const unassignedToggle = el('button', {
+    class: 'filter-toggle',
+    type: 'button',
+    'data-filter': 'unassigned',
+    'aria-pressed': String(state.unassigned),
+    text: '⚠️ Sem responsável',
+    onClick: () => { state.unassigned = !state.unassigned; syncControls(); load(); },
+  });
+  const newButton = el('button', {
+    class: 'btn btn--primary',
+    type: 'button',
+    'data-action': 'new-service',
+    text: '+ Novo agendamento',
+    onClick: () => openNewServiceModal({ date: state.date, clients: state.clients, employees: state.employees, onSaved: afterChange }),
+  });
+
+  function modeButton(value, label) {
+    const button = el('button', {
+      class: 'seg__btn',
+      type: 'button',
+      'data-view': value,
+      'aria-pressed': 'false',
+      text: label,
+      onClick: () => { state.mode = value; syncControls(); load(); },
+    });
+    modeButtons.set(value, button);
+    return button;
+  }
+
+  function groupButton(value, label) {
+    const button = el('button', {
+      class: 'seg__btn',
+      type: 'button',
+      'data-group': value,
+      'aria-pressed': 'false',
+      text: label,
+      onClick: () => { state.group = value; syncControls(); load(); },
+    });
+    groupButtons.set(value, button);
+    return button;
+  }
+
+  const bar = el('div', { class: 'agenda-bar' }, [
+    el('div', { class: 'agenda-bar__row' }, [
+      el('button', {
+        class: 'btn btn--outline',
+        type: 'button',
+        'data-action': 'today',
+        text: 'Hoje',
+        onClick: () => { state.date = dates.todayISO(); syncControls(); load(); },
+      }),
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Modo de visualização' }, [
+        modeButton('day', 'Dia'),
+        modeButton('week', 'Semana'),
+        modeButton('month', 'Mês'),
+      ]),
+      el('div', { class: 'nav-arrows', role: 'group', 'aria-label': 'Período anterior e seguinte' }, [
+        el('button', {
+          class: 'btn btn--outline btn--icon',
+          type: 'button',
+          'data-action': 'prev',
+          'aria-label': 'Período anterior',
+          text: '‹',
+          onClick: () => { state.date = shiftDate(state.mode, state.date, -1); syncControls(); load(); },
+        }),
+        el('button', {
+          class: 'btn btn--outline btn--icon',
+          type: 'button',
+          'data-action': 'next',
+          'aria-label': 'Período seguinte',
+          text: '›',
+          onClick: () => { state.date = shiftDate(state.mode, state.date, 1); syncControls(); load(); },
+        }),
+      ]),
+      dateInput,
+    ]),
+    el('div', { class: 'agenda-bar__row agenda-bar__row--grow' }, [
+      el('div', { class: 'seg', role: 'group', 'aria-label': 'Agrupamento da semana' }, [
+        groupButton('date', 'Por data'),
+        groupButton('employee', 'Por funcionário'),
+      ]),
+      employeeSelect,
+      clientSelect,
+      unassignedToggle,
+      newButton,
+    ]),
+    el('p', { class: 'toolbar__period', 'data-period': 'true', 'aria-live': 'polite', text: '—' }),
+  ]);
+
+  dateInput.addEventListener('change', () => {
+    if (dateInput.value) { state.date = dateInput.value; syncControls(); load(); }
+  });
+  employeeSelect.addEventListener('change', () => { state.employeeId = employeeSelect.value; load(); });
+  clientSelect.addEventListener('change', () => { state.clientId = clientSelect.value; load(); });
+
+  function syncControls() {
+    dateInput.value = state.date;
+    for (const [value, button] of modeButtons) {
+      const active = value === state.mode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    for (const [value, button] of groupButtons) {
+      const active = value === state.group;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+      // O agrupamento só faz sentido na semana (dia/mês são sempre por data).
+      button.disabled = state.mode !== 'week';
+    }
+    unassignedToggle.setAttribute('aria-pressed', String(state.unassigned));
+    employeeSelect.value = state.employeeId;
+    clientSelect.value = state.clientId;
+    const range = rangeFor(state.mode, state.date);
+    container.querySelector('[data-period]').textContent =
+      `${periodLabel(state.mode, state.date)} · ${state.group === 'employee' && state.mode === 'week' ? 'por funcionário' : 'por data'} · ${range.from} a ${range.to}`;
+  }
+
+  function paintSelects() {
+    const keepEmployee = state.employeeId;
+    const keepClient = state.clientId;
+    clear(employeeSelect);
+    employeeSelect.append(el('option', { value: '', text: 'Funcionário: todos' }));
+    for (const employee of state.employees) {
+      employeeSelect.append(el('option', { value: String(employee.id), text: employee.name }));
+    }
+    clear(clientSelect);
+    clientSelect.append(el('option', { value: '', text: 'Cliente: todos' }));
+    for (const client of state.clients) {
+      clientSelect.append(el('option', { value: String(client.id), text: client.name }));
+    }
+    state.employeeId = keepEmployee;
+    state.clientId = keepClient;
+  }
+
+  /* ------------------------------------------------------------- cartões */
+
+  function card(task) {
+    return serviceCard(task, {
+      privileged: true,
+      onAssign: (item) => openAssignModal(item, { employees: state.employees, onSaved: afterChange }),
+      onReschedule: (item) => rescheduleModal({ task: item, onSaved: afterChange }),
+      onEdit: (item) => taskModal({ task: item, employees: state.employees, onSaved: afterChange }),
+      onSplit: (item) => openSplitModal(item, { onSaved: afterChange }),
+      onSelect: (item) => taskModal({ task: item, employees: state.employees, onSaved: afterChange }),
+    });
+  }
+
+  function afterChange() {
+    load();
+    onChanged?.();
+  }
+
+  function onAddDay(day) {
+    openNewServiceModal({ date: day, clients: state.clients, employees: state.employees, onSaved: afterChange });
+  }
+
+  function goNext(nextDate) {
+    if (!nextDate) return;
+    state.date = nextDate;
+    state.mode = 'day';
+    syncControls();
+    load();
+  }
+
+  /* --------------------------------------------------------------- cargas */
+
+  async function load() {
+    if (state.loading) return;
+    state.loading = true;
+    errorBox.hidden = true;
+    clear(body);
+    body.append(spinner());
+    const range = rangeFor(state.mode, state.date);
+    try {
+      const params = { from: range.from, to: range.to };
+      if (state.employeeId) params.employee_id = state.employeeId;
+      if (state.clientId) params.client_id = state.clientId;
+      if (state.unassigned) params.unassigned = 'true';
+
+      const [tasksRes, indicators] = await Promise.all([
+        api.listTasks(params),
+        api.indicators({}).catch(() => null),
+      ]);
+      state.tasks = tasksRes.tasks || [];
+      state.nextDate = indicators?.next_service_date || null;
+
+      if (state.employees.length === 0 || state.clients.length === 0) {
+        const [employees, clients] = await Promise.all([loadEmployeesSafe(), loadClientsSafe()]);
+        if (employees.length) state.employees = employees;
+        if (clients.length) state.clients = clients;
+        paintSelects();
+      }
+
+      clear(body);
+      const common = { nextDate: state.nextDate, onGoNext: goNext };
+
+      if (state.mode === 'week' && state.group === 'employee') {
+        state.grid = await api.availabilityGrid({
+          from: range.from,
+          to: range.to,
+          employee_id: state.employeeId || null,
+        });
+        renderWeekStaff(body, {
+          grid: state.grid,
+          tasks: state.tasks,
+          onSelect: (task) => openServiceSheet(task),
+          onPickDay: (day) => { state.date = day; state.mode = 'day'; state.group = 'date'; syncControls(); load(); },
+        });
+      } else if (state.mode === 'week') {
+        renderWeek(body, {
+          date: state.date,
+          tasks: state.tasks,
+          privileged: true,
+          cardRenderer: card,
+          onAddDay,
+          ...common,
+        });
+      } else if (state.mode === 'month') {
+        renderMonth(body, {
+          date: state.date,
+          tasks: state.tasks,
+          privileged: true,
+          onPickDay: (day) => { state.date = day; state.mode = 'day'; syncControls(); load(); },
+          onAddDay,
+        });
+      } else {
+        renderDay(body, {
+          date: state.date,
+          tasks: state.tasks,
+          privileged: true,
+          cardRenderer: card,
+          onAddDay,
+          ...common,
+        });
+      }
+
+      body.append(el('p', {
+        class: 'day-summary',
+        'data-count': String(state.tasks.length),
+        text: `${state.tasks.length} serviço(s) no período${state.unassigned ? ' · apenas sem responsável' : ''}${state.employeeId ? ' · filtrado por funcionário' : ''}${state.clientId ? ' · filtrado por cliente' : ''}.`,
+      }));
+      syncControls();
+    } catch (err) {
+      clear(body);
+      errorBox.textContent = errorMessage(err);
+      errorBox.hidden = false;
+      body.append(errorBox);
+      if (err instanceof ApiError && err.status === 401) onRequireAuth?.();
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  /** Folha de detalhes de um serviço visto na semana por funcionário. */
+  function openServiceSheet(task) {
+    openModal({
+      title: (task.clients || []).map((c) => c.name).join(' e ') || task.title,
+      body: el('div', { class: 'grid' }, [
+        el('div', { class: 'task-card__badges' }, [el('span', { class: `badge badge--${task.service_kind}`, text: KIND_LABEL[task.service_kind] || 'Serviço' })]),
+        el('p', { text: dates.formatCardDate(task.date) }),
+        el('p', { class: 'svc__time', text: timeLabel(task) }),
+        el('div', { class: 'svc__people' }, (task.employees || []).length
+          ? (task.employees || []).map((person) => personChip(person))
+          : [el('span', { class: 'svc__state svc__state--none', text: '⚠️ Sem responsável' })]),
+        task.notes ? el('p', { class: 'svc__notes', text: `Observações: ${task.notes}` }) : null,
+      ]),
+      footer: [
+        el('button', { class: 'btn btn--outline', type: 'button', text: 'Fechar', onClick: closeModal }),
+        el('button', {
+          class: 'btn btn--primary',
+          type: 'button',
+          'data-action': 'assign',
+          text: 'Atribuir funcionário',
+          onClick: () => { closeModal(); openAssignModal(task, { employees: state.employees, onSaved: afterChange }); },
+        }),
+      ],
+      size: 'wide',
+    });
+  }
+
+  container.append(bar, body);
+  syncControls();
+  load();
+
+  return {
+    reload: load,
+    state,
+    /** Atalho dos indicadores: abre a vista filtrada que corresponde ao número. */
+    applyIndicator(item) {
+      const query = item?.action?.query || {};
+      if (query.from) state.date = query.from;
+      if (query.from && query.to && query.from === query.to) state.mode = 'day';
+      else if (query.from && !query.to) state.mode = 'week';
+      state.unassigned = query.unassigned === 'true';
+      if (item?.action?.group === 'employee') { state.mode = 'week'; state.group = 'employee'; }
+      syncControls();
+      load();
+    },
+    focusDate(iso) { state.date = iso; syncControls(); load(); },
+    nextDate: () => state.nextDate,
+  };
+}
+
+/* ------------------------------------------------ atribuição de responsáveis */
+
+/**
+ * PRIORIDADE 1 da V1.1 — atribuir responsáveis diretamente do cartão.
+ *
+ * Seleção múltipla com caixas de seleção (adicionar, trocar e retirar), gravação
+ * pela API autenticada no Neon e atualização imediata do cartão e dos indicadores.
+ *
+ * Regras cumpridas aqui:
+ *   - os conflitos de horário são verificados antes de confirmar (409 → mostra o
+ *     conflito e só grava por cima com confirmação explícita);
+ *   - se o horário ainda não está definido, permite atribuir avisando que a
+ *     validação de horários fica pendente;
+ *   - mudar apenas os responsáveis NÃO exige desbloquear uma data protegida;
+ *   - nunca se inventa uma atribuição inicial: as caixas partem do que está gravado.
+ */
+export function openAssignModal(task, { employees = null, onSaved = null } = {}) {
+  const build = async () => {
+    const list = employees && employees.length ? employees : await loadEmployeesSafe();
+    const names = (task.clients || []).map((c) => c.name).join(' e ') || task.title;
+    const boxes = new Map();
+    const errorBox = el('p', { class: 'alert alert--error', hidden: true, role: 'alert' });
+    const conflictBoxNode = el('div', { class: 'grid', hidden: true });
+
+    const assignList = el('div', { class: 'assign-list', role: 'group', 'aria-label': 'Funcionários responsáveis' });
+    for (const employee of list) {
+      const id = Number(employee.id);
+      const checked = (task.employees || []).some((person) => Number(person.id) === id);
+      const input = el('input', {
+        type: 'checkbox',
+        id: `atribuir-${id}`,
+        checked,
+        'data-employee-id': String(id),
+        'data-employee-name': employee.name,
+      });
+      boxes.set(id, input);
+      input.addEventListener('change', () => { conflictBoxNode.hidden = true; errorBox.hidden = true; });
+      assignList.append(el('label', { class: 'assign-option', for: `atribuir-${id}` }, [
+        input,
+        el('span', { class: 'assign-option__dot', style: { background: employee.color }, 'aria-hidden': 'true' }),
+        el('span', { class: 'assign-option__name', text: employee.name }),
+        employee.active ? null : el('span', { class: 'assign-option__meta', text: 'desativado' }),
+      ]));
+    }
+    if (list.length === 0) {
+      assignList.append(el('p', { class: 'muted', text: 'Nenhum funcionário cadastrado. Cadastre em Funcionários antes de atribuir.' }));
+    }
+
+    const notes = el('div', { class: 'grid' });
+    if (!task.start_time || !task.end_time || !task.time_confirmed) {
+      notes.append(el('p', {
+        class: 'assign-note',
+        'data-note': 'horario-pendente',
+        text: 'O horário deste serviço ainda não está definido. Pode atribuir os responsáveis agora: a validação de horários fica pendente até o horário ser informado.',
+      }));
+    }
+    if (task.protected_date) {
+      notes.append(el('p', {
+        class: 'assign-note assign-note--ok',
+        'data-note': 'data-protegida',
+        text: '🔒 Serviço fixo com data protegida: mudar apenas os responsáveis não exige desbloquear a data.',
+      }));
+    }
+
+    const submit = el('button', { class: 'btn btn--primary', type: 'submit', 'data-action': 'save-assign', text: 'Salvar responsáveis' });
+    const keepAnyway = el('button', {
+      class: 'btn btn--danger',
+      type: 'button',
+      'data-action': 'ignore-conflicts',
+      text: 'Manter mesmo assim',
+      hidden: true,
+    });
+
+    function selectedIds() {
+      return [...boxes.entries()].filter(([, input]) => input.checked).map(([id]) => id);
+    }
+
+    function showConflicts(conflicts) {
+      clear(conflictBoxNode);
+      conflictBoxNode.append(el('p', { class: 'alert alert--warn', 'data-conflicts': 'true' }, [
+        el('strong', { text: 'Conflito de horário. ' }),
+        'Estes funcionários já têm outro serviço no mesmo horário:',
+      ]));
+      for (const conflict of conflicts || []) {
+        conflictBoxNode.append(el('div', { class: 'row-item' }, [
+          el('div', { class: 'row-item__title', text: `${conflict.start_time || ''}${conflict.end_time ? `–${conflict.end_time}` : ''} · ${conflict.title || `serviço #${conflict.id || ''}`}` }),
+          el('div', { class: 'task-card__people' }, (conflict.employees || []).map((person) => personChip(person))),
+        ]));
+      }
+      conflictBoxNode.hidden = false;
+      keepAnyway.hidden = false;
+    }
+
+    async function save(ignoreConflicts) {
+      const ids = selectedIds();
+      submit.disabled = true;
+      keepAnyway.disabled = true;
+      errorBox.hidden = true;
+      try {
+        const result = await api.updateTask(task.id, { employee_ids: ids, ignore_conflicts: ignoreConflicts });
+        const saved = result.task || result;
+        const assigned = (saved.employees || []).map((person) => person.name).join(', ');
+        toast(assigned ? `Responsáveis salvos: ${assigned}.` : 'Serviço ficou sem responsável.', 'ok');
+        closeModal();
+        onSaved?.(saved);
+      } catch (err) {
+        submit.disabled = false;
+        keepAnyway.disabled = false;
+        if (err instanceof ApiError && err.status === 409) {
+          showConflicts(err.details?.conflicts || []);
+          errorBox.textContent = 'Conflito de horário detectado. Reveja os responsáveis ou confirme a exceção.';
+          errorBox.hidden = false;
+          return;
+        }
+        if (err instanceof ApiError && err.status === 423) {
+          errorBox.textContent = `${err.message} Atribuir responsáveis não exige desbloqueio; esta mensagem aparece quando a alteração também toca na data ou no horário.`;
+          errorBox.hidden = false;
+          return;
+        }
+        errorBox.textContent = errorMessage(err);
+        errorBox.hidden = false;
+      }
+    }
+
+    keepAnyway.addEventListener('click', () => save(true));
+
+    const form = el('form', { class: 'grid', novalidate: true }, [
+      el('p', { class: 'muted', text: `${names} · ${dates.formatCardDate(task.date)} · ${timeLabel(task)}` }),
+      notes,
+      field({
+        label: 'Quem faz este serviço?',
+        hint: 'Marque um ou vários nomes. Desmarque para retirar.',
+        control: assignList,
+      }),
+      conflictBoxNode,
+      errorBox,
+      el('div', { class: 'modal__foot' }, [
+        el('button', { class: 'btn btn--outline', type: 'button', text: 'Cancelar', onClick: closeModal }),
+        keepAnyway,
+        submit,
+      ]),
+    ]);
+    form.addEventListener('submit', (event) => { event.preventDefault(); save(false); });
+
+    openModal({ title: 'Atribuir funcionário', body: form, size: 'wide' });
+  };
+  build();
+}
+
+/* --------------------------------------------------- separar serviço agrupado */
+
+/**
+ * Ação administrativa para separar um serviço que atende vários clientes no mesmo
+ * horário. Não altera dados reais por conta própria: cria um serviço novo com os
+ * clientes escolhidos e mantém o original com os restantes. Nenhuma data se move.
+ */
+export function openSplitModal(task, { onSaved = null } = {}) {
+  const clients = task.clients || [];
+  if (clients.length < 2) {
+    toast('Este serviço atende um único cliente: não há o que separar.', 'info');
+    return;
+  }
+  const boxes = new Map();
+  const errorBox = el('p', { class: 'alert alert--error', hidden: true, role: 'alert' });
+  const list = el('div', { class: 'assign-list', role: 'group', 'aria-label': 'Clientes do serviço' });
+  for (const client of clients) {
+    const input = el('input', { type: 'checkbox', id: `separar-${client.id}`, 'data-client-id': String(client.id) });
+    boxes.set(Number(client.id), input);
+    list.append(el('label', { class: 'assign-option', for: `separar-${client.id}` }, [
+      input,
+      el('span', { class: 'assign-option__dot', 'aria-hidden': 'true' }),
+      el('span', { class: 'assign-option__name', text: client.name }),
+      el('span', { class: 'assign-option__meta', text: client.kind === 'fixo' ? 'cliente fixo' : 'cliente extra' }),
+    ]));
+  }
+
+  const submit = el('button', { class: 'btn btn--primary', type: 'submit', text: 'Separar clientes' });
+
+  const form = el('form', { class: 'grid', novalidate: true }, [
+    el('p', { class: 'muted', text: `${task.title} · ${dates.formatCardDate(task.date)} · ${timeLabel(task)}` }),
+    el('p', {
+      class: 'assign-note',
+      text: 'Marque os clientes que vão para o NOVO serviço. O serviço atual conserva os restantes. A data e o horário não mudam, e o novo serviço nasce sem responsável para ser atribuído na agenda.',
+    }),
+    field({ label: 'Clientes para o novo serviço', control: list }),
+    errorBox,
+    el('div', { class: 'modal__foot' }, [
+      el('button', { class: 'btn btn--outline', type: 'button', text: 'Cancelar', onClick: closeModal }),
+      submit,
+    ]),
+  ]);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const ids = [...boxes.entries()].filter(([, input]) => input.checked).map(([id]) => id);
+    errorBox.hidden = true;
+    if (ids.length === 0) {
+      errorBox.textContent = 'Selecione ao menos um cliente para o novo serviço.';
+      errorBox.hidden = false;
+      return;
+    }
+    if (ids.length >= clients.length) {
+      errorBox.textContent = 'O serviço atual precisa conservar ao menos um cliente.';
+      errorBox.hidden = false;
+      return;
+    }
+    submit.disabled = true;
+    try {
+      const result = await api.splitTask(task.id, { client_ids: ids });
+      toast(`Serviço #${result.task.id} criado. ${(result.avisos || []).join(' ')}`.trim(), 'ok');
+      closeModal();
+      onSaved?.(result);
+    } catch (err) {
+      submit.disabled = false;
+      errorBox.textContent = errorMessage(err);
+      errorBox.hidden = false;
+    }
+  });
+
+  openModal({ title: 'Separar serviço agrupado', body: form, size: 'wide' });
+}
+
+/* ------------------------------------------------------- novo agendamento */
+
+/**
+ * "+ Novo agendamento" (e "+ Agendar" em cada dia).
+ *
+ * Formulário pedido: Cliente, Data, Horário inicial, Horário final, Responsáveis,
+ * Serviço fixo ou extra, Observações. Quando a data ou o horário ainda não se
+ * sabem, cria uma PENDÊNCIA em vez de um serviço — nada de datas inventadas.
+ * A recorrência fica numa seção avançada recolhida e desativada por padrão.
+ */
+export function openNewServiceModal({ date = null, clients = null, employees = null, onSaved = null } = {}) {
+  const build = async () => {
+    const [clientList, employeeList] = await Promise.all([
+      clients && clients.length ? Promise.resolve(clients) : loadClientsSafe(),
+      employees && employees.length ? Promise.resolve(employees) : loadEmployeesSafe(),
+    ]);
+
+    const clientSelect = el('select', { class: 'input', id: 'novo-cliente' }, [
+      el('option', { value: '', text: 'Selecionar cliente…' }),
+      ...clientList.map((client) => el('option', { value: String(client.id), text: client.name })),
+    ]);
+    const dateInput = el('input', { class: 'input', id: 'novo-data', type: 'date', value: date || dates.todayISO() });
+    const startInput = el('input', { class: 'input', id: 'novo-inicio', type: 'time' });
+    const endInput = el('input', { class: 'input', id: 'novo-fim', type: 'time' });
+    const kindSelect = el('select', { class: 'input', id: 'novo-tipo' }, [
+      el('option', { value: 'extra', text: 'Serviço extra (laranja)' }),
+      el('option', { value: 'fixo', text: 'Serviço fixo (azul)' }),
+    ]);
+    const notesInput = el('textarea', { class: 'input', id: 'novo-observacoes', maxlength: 2000, rows: 3 });
+    const asRequest = el('input', { type: 'checkbox', id: 'novo-pendencia' });
+    const picker = employeePicker(employeeList, []);
+    const errorBox = el('p', { class: 'alert alert--error', hidden: true, role: 'alert' });
+    const submit = el('button', { class: 'btn btn--primary', type: 'submit', text: 'Salvar na agenda' });
+
+    /* --- seção avançada (recolhida): recorrência preparada, nunca ativada só --- */
+    const recurrenceSelect = el('select', { class: 'input', id: 'novo-recorrencia' }, [
+      el('option', { value: '', text: 'Sem repetição' }),
+      ...Object.entries(RECURRENCE_LABEL).map(([value, label]) => el('option', { value, text: label })),
+    ]);
+    const recurrenceConfirmed = el('input', { type: 'checkbox', id: 'novo-recorrencia-confirmada' });
+    const recurrenceEnd = el('input', { class: 'input', id: 'novo-recorrencia-fim', type: 'date' });
+    const protectedCheck = el('input', { type: 'checkbox', id: 'novo-protegida' });
+    const titleInput = el('input', { class: 'input', id: 'novo-titulo', type: 'text', maxlength: 200, placeholder: 'Nome do cliente ou do serviço' });
+
+    const advanced = el('details', { class: 'drawer' }, [
+      el('summary', { class: 'drawer__toggle' }, [
+        el('span', { text: 'Opções avançadas (repetição, data protegida, título)' }),
+        el('span', { class: 'drawer__chevron', 'aria-hidden': 'true', text: '▾' }),
+      ]),
+      el('div', { class: 'drawer__body' }, [
+        el('p', {
+          class: 'assign-note',
+          text: 'A repetição fica preparada, mas não é ativada sozinha: enquanto a frequência dos clientes fixos não estiver confirmada, marque "Sem repetição".',
+        }),
+        field({ label: 'Repetir', control: recurrenceSelect, forId: 'novo-recorrencia' }),
+        el('label', { class: 'check' }, [recurrenceConfirmed, el('span', { text: 'Confirmar a repetição (só com frequência escolhida)' })]),
+        field({ label: 'Repetir até', control: recurrenceEnd, forId: 'novo-recorrencia-fim', hint: 'Opcional.' }),
+        el('label', { class: 'check' }, [protectedCheck, el('span', { text: '🔒 Data protegida (compromisso fixo do cliente)' })]),
+        field({ label: 'Título interno', control: titleInput, forId: 'novo-titulo', hint: 'Se ficar vazio, usa o nome do cliente.' }),
+      ]),
+    ]);
+
+    function syncMode() {
+      const pending = asRequest.checked;
+      dateInput.disabled = pending;
+      startInput.disabled = pending;
+      endInput.disabled = pending;
+      picker.node.setAttribute('aria-disabled', String(pending));
+      submit.textContent = pending ? 'Criar pendência' : 'Salvar na agenda';
+    }
+    asRequest.addEventListener('change', syncMode);
+    syncMode();
+
+    const form = el('form', { class: 'grid', novalidate: true }, [
+      el('div', { class: 'grid grid--2' }, [
+        field({ label: 'Cliente', control: clientSelect, forId: 'novo-cliente' }),
+        field({ label: 'Data', control: dateInput, forId: 'novo-data' }),
+        field({ label: 'Horário inicial', control: startInput, forId: 'novo-inicio' }),
+        field({ label: 'Horário final', control: endInput, forId: 'novo-fim' }),
+        field({ label: 'Tipo de serviço', control: kindSelect, forId: 'novo-tipo' }),
+      ]),
+      field({
+        label: 'Responsáveis',
+        hint: 'Marque um ou vários nomes. Sem horário definido, pode deixar para atribuir depois.',
+        control: picker.node,
+      }),
+      field({ label: 'Observações', control: notesInput, forId: 'novo-observacoes' }),
+      el('label', { class: 'check' }, [
+        asRequest,
+        el('span', { text: 'Ainda não sei a data ou o horário — criar como pendência (amarelo)' }),
+      ]),
+      advanced,
+      errorBox,
+      el('div', { class: 'modal__foot' }, [
+        el('button', { class: 'btn btn--outline', type: 'button', text: 'Cancelar', onClick: closeModal }),
+        submit,
+      ]),
+    ]);
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.hidden = true;
+      const client = clientList.find((item) => String(item.id) === clientSelect.value) || null;
+      const title = titleInput.value.trim() || (client ? client.name : (kindSelect.value === 'fixo' ? 'Serviço fixo' : 'Serviço extra'));
+      const employeeIds = picker.selected();
+      submit.disabled = true;
+
+      try {
+        if (asRequest.checked) {
+          const created = await api.createRequest({
+            client_id: client ? client.id : null,
+            contact_name: client ? client.name : '',
+            description: title,
+            notes: notesInput.value.trim(),
+            priority: 'normal',
+            status: 'novo',
+          });
+          toast(`Pendência #${created.request.id} criada. Aparece em Pendências para ser agendada.`, 'ok');
+          closeModal();
+          onSaved?.(created);
+          return;
+        }
+
+        const hasTime = Boolean(startInput.value && endInput.value);
+        if (!hasTime && (startInput.value || endInput.value)) {
+          throw new ApiError(422, 'Informe o horário inicial e o final juntos, ou deixe os dois em branco.');
+        }
+        const created = await api.createTask({
+          title,
+          date: dateInput.value,
+          start_time: hasTime ? startInput.value : null,
+          end_time: hasTime ? endInput.value : null,
+          time_confirmed: hasTime,
+          service_kind: kindSelect.value,
+          status: hasTime ? 'confirmado' : 'pendente',
+          client_id: client ? client.id : null,
+          client_ids: client ? [client.id] : [],
+          employee_ids: employeeIds,
+          notes: notesInput.value.trim(),
+          protected_date: protectedCheck.checked,
+          protected_reason: protectedCheck.checked ? 'Compromisso fixo do cliente' : '',
+          recurrence: recurrenceSelect.value || null,
+          recurrence_confirmed: recurrenceConfirmed.checked && Boolean(recurrenceSelect.value),
+          recurrence_end_date: recurrenceEnd.value || null,
+        });
+        toast(`Serviço #${created.task.id} salvo na agenda.`, 'ok');
+        closeModal();
+        onSaved?.(created);
+      } catch (err) {
+        submit.disabled = false;
+        if (err instanceof ApiError && err.status === 409) {
+          errorBox.textContent = `${err.message} Escolha outro horário ou outros responsáveis.`;
+        } else {
+          errorBox.textContent = errorMessage(err);
+        }
+        errorBox.hidden = false;
+      }
+    });
+
+    openModal({ title: date ? `Novo agendamento — ${dates.formatCardDate(date)}` : 'Novo agendamento', body: form, size: 'wide' });
+  };
+  build();
+}
+
+/* -------------------------------------------------------- módulo Configurações */
+
+/**
+ * Configurações reúne o que não é operação diária: resumo dos dados reais,
+ * atividade recente, sessão, senha, ativação da conta e saída. Substitui os
+ * painéis técnicos de V1.0 (Visão geral / Calendário / Sair) sem perder função.
+ */
+export function renderSettings(container, ctx = {}) {
+  const { onRequireAuth = null, onLoggedOut = null, onActivate = null, adminActivated = null } = ctx;
+  clear(container);
+  const session = getSession();
+  const overviewSlot = el('div', { class: 'grid', 'data-settings-overview': 'true' });
+
+  const actions = el('div', { class: 'row-item__actions' }, [
+    el('button', {
+      class: 'btn btn--outline',
+      type: 'button',
+      text: 'Alterar senha',
+      onClick: () => openPasswordModal({ onRequireAuth }),
+    }),
+    adminActivated === false
+      ? el('button', {
+        class: 'btn btn--outline',
+        type: 'button',
+        'data-action': 'activate',
+        text: 'Ativar conta com token',
+        onClick: () => onActivate?.(),
+      })
+      : null,
+    el('button', {
+      class: 'btn btn--danger',
+      type: 'button',
+      'data-action': 'logout',
+      text: 'Sair',
+      onClick: async () => { await handleLogout({ onLoggedOut }); },
+    }),
+  ]);
+
+  container.append(
+    el('div', { class: 'panel__head' }, [el('h2', { class: 'panel__title', text: 'Configurações' })]),
+    el('div', { class: 'card' }, [
+      el('h3', { class: 'card__title', text: 'Sessão' }),
+      el('p', { class: 'muted', text: session ? `Conectado como ${session.username}${session.expires_at ? ` · sessão até ${new Date(session.expires_at).toLocaleString(dates.LOCALE)}` : ''}` : 'Sem sessão ativa.' }),
+      actions,
+    ]),
+    el('p', {
+      class: 'muted',
+      text: 'Resumo dos dados, próximos serviços, conflitos de horário e atividade recente.',
+    }),
+    overviewSlot,
+  );
+
+  // renderOverview já traz contadores, próximos serviços, conflitos e auditoria.
+  (async () => {
+    try {
+      await renderOverview(overviewSlot);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onRequireAuth?.();
+    }
+  })();
+}
+
+/* Reexportados de auth.js: app.js e as suítes usam-nos a partir deste módulo. */
 export { openPasswordModal, getSession, errorMessage };

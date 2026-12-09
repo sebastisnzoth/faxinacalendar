@@ -36,9 +36,21 @@ const RETIRED = [
 const REAL_WEEK = { from: '2026-12-14', to: '2026-12-19' };
 const REAL_SERVICES = 6;
 const REAL_EMPLOYEES = ['Mirna', 'Melisa', 'Naty', 'Tony'];
+const EXPECTED_ADMIN_USER = process.env.ADMIN_USER || 'adminfaxina';
 
 const results = [];
 let failures = 0;
+let skipped = 0;
+
+/**
+ * Control que no puede evaluarse en este entorno. Se registra con su motivo y NO cuenta
+ * como fallo ni como éxito: nada se da por verificado sin ejecutarlo de verdad.
+ */
+function skip(name, reason) {
+  skipped += 1;
+  results.push({ name, status: 'SKIP', reason });
+  console.log(`⊘ ${name} — OMITIDO: ${reason}`);
+}
 
 async function probe(target, init) {
   const started = Date.now();
@@ -79,6 +91,28 @@ function assertEqual(actual, expected, message) {
 
 const startedAt = Date.now();
 
+/*
+ * PUERTA DE VERSIÓN DEL DESPLIEGUE
+ * --------------------------------
+ * Este arnés corre contra PRODUCCIÓN. Cuando el commit bajo prueba todavía no se
+ * desplegó (un pull_request, o el hueco entre el merge y el deploy), la superficie que
+ * sirve producción es la versión anterior: los controles que dependen de la nueva
+ * identidad no se pueden evaluar y se registran OMITIDOS con su motivo. Ni rojo falso
+ * (culpar al código de un deploy pendiente) ni verde falso (dar por verificada una
+ * superficie que no está servida). Los controles independientes de la versión —rutas
+ * retiradas, cabeceras, índice de endpoints, agenda real, TLS— siguen corriendo de verdad.
+ */
+const EXPECTED_VERSION = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
+const deployedHealth = await probe(`${BASE}/api/health`);
+const DEPLOYED_VERSION = deployedHealth.json?.version || null;
+const DEPLOY_PENDING = Boolean(DEPLOYED_VERSION && DEPLOYED_VERSION !== EXPECTED_VERSION);
+if (DEPLOY_PENDING) {
+  console.log(`::warning title=superfície: deploy pendiente::produção serve v${DEPLOYED_VERSION} e este commit é v${EXPECTED_VERSION}; os controlos da superfície nova ficam OMITIDOS até ao deploy`);
+  console.log(`# producción en v${DEPLOYED_VERSION}, commit bajo prueba en v${EXPECTED_VERSION}: controles de la superficie nueva omitidos con su motivo`);
+} else {
+  console.log(`# producción y commit bajo prueba en v${EXPECTED_VERSION || '?'}: todos los controles se evalúan`);
+}
+
 await check('Rotas temporais de manutenção retiradas (404, também com chave)', async () => {
   const detail = [];
   for (const route of RETIRED) {
@@ -105,7 +139,7 @@ await check('Nenhuma rota temporal devolve informação interna (500/stack/vari�
   return 'nenhum 5xx, nenhum stack, nenhum nome de variável de ambiente';
 });
 
-await check('Índice de endpoints só anuncia /api/* (a raíz serve a aplicação pública)', async () => {
+await check('Índice de endpoints só anuncia /api/* (nenhuma rota temporal anunciada)', async () => {
   // O índice JSON vive em GET /api/; a raíz `/` serve a aplicação estática.
   const res = await probe(`${BASE}/api/`);
   assertEqual(res.status, 200, 'GET /api/');
@@ -118,14 +152,29 @@ await check('Índice de endpoints só anuncia /api/* (a raíz serve a aplicaçã
   assert(body.includes('GET /api/calendar'), 'o índice deixou de anunciar a agenda pública');
   const outside = endpoints.filter((endpoint) => !endpoint.includes('/api/'));
   assert(outside.length === 0, `endpoints fora de /api/*: ${outside.join(', ')}`);
-
-  const root = await probe(`${BASE}/`);
-  assertEqual(root.status, 200, 'GET /');
-  assert(/Faxina Calendar/i.test(root.text), 'a raíz não serve a aplicação pública');
-  assert(!root.text.includes('maintenance'), 'a aplicação pública menciona manutenção');
-  assert(!root.text.includes('/srv/'), 'a aplicação pública menciona o prefixo /srv');
-  return `índice /api/: ${endpoints.length} endpoints, todos dentro de /api/* · raíz: aplicação pública sem referências a manutenção`;
+  return `índice /api/: ${endpoints.length} endpoints, todos dentro de /api/* e nenhum temporal`;
 });
+
+const ROOT_NAME = 'A raíz serve a aplicação pública: identidade V1.1 "Agenda de Faxinas" + a agenda em si';
+if (DEPLOY_PENDING) {
+  skip(ROOT_NAME, `produção serve v${DEPLOYED_VERSION} (este commit é v${EXPECTED_VERSION}): a identidade V1.1 verifica-se depois do deploy, no push a main`);
+} else {
+  await check(ROOT_NAME, async () => {
+    const root = await probe(`${BASE}/`);
+    assertEqual(root.status, 200, 'GET /');
+    /*
+     * A raíz tem de servir a aplicação pública, não o painel de manutenção.
+     * Identidade V1.1: "Agenda de Faxinas" (site/index.html) + a agenda em si.
+     * Antes verificava /Faxina Calendar/i, o nome do painel V0 — deixado de fora
+     * da superfície pública em V1.1.
+     */
+    assert(/Agenda de Faxinas/i.test(root.text), 'a raíz não serve a aplicação pública (identidade V1.1 ausente)');
+    assert(root.text.includes('id="calendario"'), 'a raíz não serve a agenda pública');
+    assert(!root.text.includes('maintenance'), 'a aplicação pública menciona manutenção');
+    assert(!root.text.includes('/srv/'), 'a aplicação pública menciona o prefixo /srv');
+    return `raíz: aplicação pública "${EXPECTED_VERSION}" sem referências a manutenção nem a /srv`;
+  });
+}
 
 await check('Saúde da API: 200, base configurada e nenhum ambiente em falta', async () => {
   const res = await probe(`${BASE}/api/health`);
@@ -194,7 +243,10 @@ await check('Escrita anónima rejeitada e sessão inexistente', async () => {
   return `${detail.join(' · ')} · nada persistido`;
 });
 
-await check('TLS obrigatório: certificado válido e HTTP simples redirigido para HTTPS', async () => {
+const TLS_NAME = 'TLS obrigatório: certificado válido e HTTP simples redirigido para HTTPS';
+if (!BASE.startsWith('https://')) {
+  skip(TLS_NAME, `BASE=${BASE} é local (http) e não tem certificado TLS; este controlo corre no job 'surface' contra produção`);
+} else await check(TLS_NAME, async () => {
   // O pedido HTTPS completa-se sem desactivar a validação do certificado
   // (Node usa o CA store do sistema): se a cadeia fosse inválida, falharia aqui.
   const secure = await probe(`${BASE}/api/health`);
@@ -255,7 +307,10 @@ await check('Sessão: nada autenticado sem credenciais e nenhuma cookie pública
   // O estado da conta é público por desenho, mas nunca pode revelar o token de ativação.
   const status = await probe(`${BASE}/api/admin/status`);
   assertEqual(status.status, 200, 'GET /api/admin/status');
-  assertEqual(status.json?.username, 'adminfaxina', 'utilizador administrativo');
+  // El usuario administrativo lo declara el entorno (ADMIN_USER): en producción es
+  // `adminfaxina`; en la base efímera de pruebas es el operador temporal que sembró
+  // tests/e2e/prepare-local.mjs. Lo que se verifica es la coherencia del estado público.
+  assertEqual(status.json?.username, EXPECTED_ADMIN_USER, 'utilizador administrativo');
   assert(typeof status.json?.activated === 'boolean', 'activated deveria ser booleano');
   // Estado mutable: mientras la cuenta no esté activada el bootstrap tiene que estar
   // disponible y con caducidad; una vez activada, el bootstrap debe desaparecer. No se
@@ -272,7 +327,7 @@ await check('Sessão: nada autenticado sem credenciais e nenhuma cookie pública
     assert(!/FXN-[A-Za-z0-9]/.test(res.text), `${route} filtra o token de ativação`);
     assert(!/SESSION_PEPPER|DATABASE_URL|MAINTENANCE_SECRET/.test(res.text), `${route} filtra nomes de segredos`);
   }
-  return `sessão sem token → 401 sem cookie · adminfaxina activated=${status.json?.activated} bootstrap_available=${status.json?.bootstrap_available} (estado coerente) · nenhum token FXN- exposto`;
+  return `sessão sem token → 401 sem cookie · ${EXPECTED_ADMIN_USER} activated=${status.json?.activated} bootstrap_available=${status.json?.bootstrap_available} (estado coerente) · nenhum token FXN- exposto`;
 });
 
 await check('Login inválido rejeitado sem revelar se a conta existe nem criar sessão', async () => {
@@ -310,6 +365,7 @@ const report = {
     total: results.length,
     pass: results.filter((r) => r.status === 'PASS').length,
     fail: failures,
+    skipped,
     duration_ms: Date.now() - startedAt,
     base: BASE,
     finished_at: new Date().toISOString(),

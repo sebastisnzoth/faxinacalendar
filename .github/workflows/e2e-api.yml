@@ -46,7 +46,7 @@ jobs:
       - name: Publicar resumen
         if: always()
         run: |
-          node -e "const r=require('./tests/e2e/artifacts/surface-report.json');const s=r.summary||{};console.log('## Superfície pública\n');console.log('| Métrica | Valor |');console.log('| --- | --- |');console.log('| Total | '+(s.total||0)+' |');console.log('| PASS | '+(s.pass||0)+' |');console.log('| FAIL | '+(s.fail||0)+' |');console.log('\n| Check | Resultado |');console.log('| --- | --- |');for(const x of (r.results||[])){console.log('| '+x.name+' | '+x.status+(x.error?' — '+x.error:'')+' |');}" >> "$GITHUB_STEP_SUMMARY"
+          node -e "const r=require('./tests/e2e/artifacts/surface-report.json');const s=r.summary||{};console.log('## Superfície pública\n');console.log('| Métrica | Valor |');console.log('| --- | --- |');console.log('| Total | '+(s.total||0)+' |');console.log('| PASS | '+(s.pass||0)+' |');console.log('| FAIL | '+(s.fail||0)+' |');console.log('| OMITIDOS | '+(s.skipped||0)+' |');console.log('\n| Check | Resultado |');console.log('| --- | --- |');for(const x of (r.results||[])){console.log('| '+x.name+' | '+x.status+(x.error?' — '+x.error:(x.reason?' — OMITIDO: '+x.reason:''))+' |');}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Anotar resultados
         if: always()
@@ -57,8 +57,10 @@ jobs:
             if (!fs.existsSync(p)) { console.log("::error::sin informe tests/e2e/artifacts/surface-report.json"); process.exit(0); }
             const r = JSON.parse(fs.readFileSync(p, "utf8"));
             for (const x of (r.results || [])) {
-              const lvl = x.status === "PASS" ? "notice" : "error";
-              console.log("::" + lvl + " title=superfície: " + x.name + "::" + (x.status === "PASS" ? (x.note || "PASS") : (x.error || "FAIL")));
+              // Un control OMITIDO no es un fallo: se anota como aviso con su motivo.
+              const lvl = x.status === "PASS" ? "notice" : (x.status === "SKIP" ? "warning" : "error");
+              const msg = x.status === "PASS" ? (x.note || "PASS") : (x.status === "SKIP" ? ("OMITIDO: " + (x.reason || "sin motivo")) : (x.error || "FAIL"));
+              console.log("::" + lvl + " title=superfície: " + x.name + "::" + msg);
             }
           '
 

@@ -79,12 +79,16 @@ jobs:
             const r = JSON.parse(fs.readFileSync(p, "utf8"));
             if (r.fatal) console.log("::error title=fatal::" + String(r.fatal).replace(/\n/g, " ").slice(0, 400));
             const all = r.results || [];
-            const fails = all.filter((x) => x.status !== "PASS");
+            const fails = all.filter((x) => x.status === "FAIL");
+            const blocked = all.filter((x) => x.status === "BLOCKED");
             for (const x of fails.slice(0, 25)) {
               console.log("::error title=" + x.target + "/" + x.viewport + "::" + x.name + " -> " + String(x.error || "").replace(/\n/g, " ").slice(0, 300));
             }
+            for (const x of blocked.slice(0, 10)) {
+              console.log("::warning title=" + x.target + "/" + x.viewport + " deploy pendiente::" + x.name + " -> " + String(x.detail || "").replace(/\n/g, " ").slice(0, 300));
+            }
             const s = r.summary || {};
-            console.log("::notice title=E2E navegador::total=" + s.total + " pass=" + s.pass + " fail=" + s.fail + " fatal=" + (r.fatal ? "si" : "no"));
+            console.log("::notice title=E2E navegador::total=" + s.total + " pass=" + s.pass + " fail=" + s.fail + " blocked=" + (s.blocked || 0) + " fatal=" + (r.fatal ? "si" : "no"));
             const clean = (v, n) => String(v == null ? "" : v).replace(/\|/g, "/").replace(/\r?\n/g, " ").slice(0, n);
             const lines = [
               "<!-- faxina-e2e-browser -->",
@@ -96,11 +100,15 @@ jobs:
               ""
             ];
             if (r.fatal) lines.push("> **Error fatal:** `" + clean(r.fatal, 300) + "`", "");
+            if (s.deploy_pending) lines.push("> **Deploy pendiente:** " + clean(s.deploy_reason, 300) + " (produção v" + clean(s.deployed_version, 20) + ", commit v" + clean(s.expected_version, 20) + "). Ningún control se da por verificado: se repite esta suite después del deploy.", "");
             lines.push("| Target | Emulacion | Check | Resultado |", "| --- | --- | --- | --- |");
             for (const x of all) {
-              lines.push("| " + x.target + " | " + x.viewport + " | " + clean(x.name, 120) + " | " + (x.status === "PASS" ? "PASS — " + clean(x.detail, 110) : "**FAIL** — " + clean(x.error, 260)) + " |");
+              const cell = x.status === "PASS" ? "PASS — " + clean(x.detail, 110)
+                : x.status === "BLOCKED" ? "OMITIDO (deploy pendiente) — " + clean(x.detail, 200)
+                : "**FAIL** — " + clean(x.error, 260);
+              lines.push("| " + x.target + " | " + x.viewport + " | " + clean(x.name, 120) + " | " + cell + " |");
             }
-            lines.push("", "**Total:** " + (s.total || all.length) + " · **PASS:** " + (s.pass || 0) + " · **FAIL:** " + (s.fail || 0), "");
+            lines.push("", "**Total:** " + (s.total || all.length) + " · **PASS:** " + (s.pass || 0) + " · **FAIL:** " + (s.fail || 0) + " · **OMITIDOS:** " + (s.blocked || 0), "");
             lines.push("<details><summary>Configuración de la API observada</summary>", "", "```json", JSON.stringify(s.api_config || r.api_config || null, null, 2), "```", "", "</details>");
             fs.writeFileSync("/tmp/e2e-comment.md", lines.join("\n"));
             console.log("informe preparado: " + all.length + " checks, " + fails.length + " fallos");

@@ -81,6 +81,37 @@ export function weekDays(iso) {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
+/*
+ * V1.1 — a agenda semanal do negócio começa na segunda-feira (a operação de faxinas
+ * roda de segunda a sábado; o domingo fecha a semana). A grade mensal continua a
+ * começar no domingo, que é a convenção dos calendários brasileiros.
+ */
+export function startOfWeekMonday(iso) {
+  const d = parseISO(iso);
+  const shift = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - shift);
+  return toISO(d);
+}
+
+export function endOfWeekMonday(iso) {
+  return addDays(startOfWeekMonday(iso), 6);
+}
+
+export function weekDaysMonday(iso) {
+  const start = startOfWeekMonday(iso);
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+/** "Segunda-feira, 14/12/2026" — o formato pedido para os cartões de serviço. */
+export function formatCardDate(iso) {
+  return `${WEEKDAYS_LONG[weekdayIndex(iso)]}, ${formatMedium(iso)}`;
+}
+
+/** "Seg, 14/12" — cabeçalho compacto de cada dia na visão semanal. */
+export function formatDayHeader(iso) {
+  return `${WEEKDAYS_SHORT[weekdayIndex(iso)]}, ${formatShort(iso)}`;
+}
+
 export function weekdayIndex(iso) {
   return parseISO(iso).getUTCDay();
 }
