@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "updated_at": "2026-12-09T22:35:00Z",
+  "updated_at": "2026-12-09T23:05:00Z",
   "note": "Resultados REALES de ejecución. runs[] = ejecuciones contra bases efímeras con la aplicación en marcha; ci_runs[] = ejecuciones en GitHub Actions con su diagnóstico. Nada se da por verificado sin ejecutarse: lo que no puede evaluarse en un entorno se registra OMITIDO/BLOCKED con su motivo.",
   "runs": [
     {
@@ -517,6 +517,12 @@
           "cause": "La ventana de conversión no se cerraba: el envío fue rechazado y el arnés sólo informaba un timeout sin motivo. Dos causas posibles confirmadas por código: (a) clicar el chip de responsable mientras la caja de huecos libres se repinta (carrera) y (b) .modal .chip ambiguo entre los chips de huecos y los de responsables.",
           "fix": "Se espera a que la consulta de jornadas termine antes de tocar nada; el chip se busca sólo dentro del grupo role=group y se comprueba aria-pressed=true; el cierre se espera junto con el aviso de la ventana y se registra la respuesta HTTP real del convert. Si vuelve a fallar, la anotación dirá el mensaje del servidor.",
           "verified": "PENDIENTE de la siguiente ejecución"
+        },
+        {
+          "item": "defecto REAL de CSS visto en las capturas de CI",
+          "cause": "`hidden` derrotado por `display` de autor (.btn/.panel/.grid/.indicators): módulos cerrados dibujados apilados y botones \"mesmo assim\" siempre visibles.",
+          "fix": "app.css: `[hidden] { display: none !important; }` + aserciones de CSS aplicado en los controles 2, 10 y 19 de browser-local.mjs.",
+          "verified": "PENDIENTE de la siguiente ejecución en Chromium"
         }
       ],
       "notes": "El paso de navegador falló con 27/30; prepare, superficie y DOM (jsdom) pasaron. Los artefactos y capturas de CI no se pueden descargar desde el sandbox (host de blob fuera de la lista permitida), así que el diagnóstico salió de las anotaciones y del comentario del PR."
@@ -548,6 +554,14 @@
       "impact": "En el móvil es fácil tocar el texto del campo: se atribuía Melisa (la primera) sola, y el servicio quedaba con una responsable que nadie eligió. En escritorio, el mismo clic silencioso.",
       "fix": "field() sólo usa <label> cuando el control es UN elemento rotulable (input/select/textarea/button); con grupos usa <div class=\"field\"> (el CSS ya se basa en la clase, no en la etiqueta). Afecta también al selector de clientes y a la lista de atribución, que tenían el mismo defecto.",
       "verified": "dom-local.mjs D17 lo comprueba estructuralmente (el grupo no está dentro de ningún <label> y su campo es un DIV): 18/18 PASS en local. En Chromium lo cubre el control 21 (atribuir desde la ventana de conversión)."
+    },
+    {
+      "id": "D-hidden-css",
+      "where": "site/assets/css/app.css",
+      "defect": "El atributo `hidden` lo define la hoja de estilos del NAVEGADOR, y cualquier `display` de autor le gana. Como `.btn { display:inline-flex }`, `.panel { display:grid }`, `.grid { display:grid }` e `.indicators { display:grid }` existen, en un navegador real quedaban DIBUJADOS: los módulos administrativos cerrados apilados bajo el abierto, la caja de conflictos vacía, el marco de indicadores sin sesión y —lo más grave— los botones destructivos \"Manter mesmo assim\" / \"Reprogramar mesmo assim\" siempre visibles, invitando a forzar un guardado sin que hubiera ningún conflicto que forzar.",
+      "evidence": "Capturas reales de Chromium del run 48416621283 ya dentro del repo: WORK/screenshots/fail-21-desktop.png (el botón \"Manter mesmo assim\" visible junto al error 422 y un panel cerrado dibujado detrás de la ventana) y fail-19-desktop.png (la ventana cerrada porque el guardado SIN conflicto tuvo éxito).",
+      "fix": "Una regla de una línea: `[hidden] { display: none !important; }`. Con ella el atributo vuelve a comportarse como especifica el HTML en todo el sitio.",
+      "verified": "dom-local 18/18 (estructura) y nuevas aserciones de CSS aplicado en browser-local: el control 2 mide con getClientRects que sólo se dibuja #panel-agenda y ninguna vista cerrada; el control 10 exige que #indicadores no se dibuje sin sesión; el control 19 exige que la excepción explícita no exista en pantalla sin conflicto y sí con él."
     }
   ]
 }

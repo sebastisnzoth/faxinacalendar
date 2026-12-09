@@ -346,6 +346,23 @@ await check(2, 'Después del login se abre directamente la agenda semanal', 'des
   if (!agendaVisible) throw new Error('el módulo Agenda no está visible tras el login');
   const weekActive = await page.isVisible('#panel-agenda .seg__btn[data-view="week"].is-active');
   if (!weekActive) throw new Error('la agenda no abre en la vista Semana');
+  /*
+   * CSS aplicado de verdad, no sólo el atributo: sin `[hidden] { display: none !important }`
+   * cualquier `display` de autor (.panel, .btn, .grid, .indicators) ganaba al `hidden` del
+   * navegador y los módulos cerrados quedaban DIBUJADOS apilados bajo el abierto (capturas
+   * reales del run 48416621283). Se mide con getClientRects, que es lo que pinta Chromium.
+   */
+  const drawn = await page.evaluate(() => {
+    const paints = (node) => Boolean(node) && node.getClientRects().length > 0;
+    return {
+      panels: [...document.querySelectorAll('.panel')].filter(paints).map((n) => n.id),
+      vistas: ['#view-public', '#view-login'].filter((sel) => paints(document.querySelector(sel))),
+    };
+  });
+  if (JSON.stringify(drawn.panels) !== JSON.stringify(['panel-agenda'])) {
+    throw new Error(`módulos dibujados a la vez (hidden ignorado por el CSS): ${JSON.stringify(drawn.panels)}`);
+  }
+  if (drawn.vistas.length) throw new Error(`vistas cerradas dibujadas: ${JSON.stringify(drawn.vistas)}`);
   const panels = await page.locator('.tabs__btn').allTextContents();
   const tabs = panels.map((t) => t.trim());
   const expected = ['Agenda', 'Funcionários', 'Clientes', 'Pendências', 'Configurações'];
@@ -510,6 +527,8 @@ await check(10, 'La consulta de la equipo funciona sin iniciar sesión', 'deskto
   await page.waitForSelector(`#calendario .week__day[data-date="${REAL_DAY}"]`, { timeout: 20000 });
   const adminVisible = await page.isVisible('#view-admin');
   if (adminVisible) throw new Error('el panel administrativo es visible sin sesión');
+  // Los indicadores son cosa de la administración: sin sesión no se dibujan (CSS real).
+  if (await page.locator('#indicadores').isVisible()) throw new Error('los indicadores se dibujan en la consulta pública');
   await shot(page, 'v11-07-consulta-equipe.png');
   return `"Selecione seu nome" con ${names.join(' | ')} · sin sesión ni panel administrativo`;
 });
@@ -782,6 +801,11 @@ await check(19, 'El sistema detecta conflictos de horario antes de confirmar', '
   await page.fill('#re-data', '2026-12-21');
   await page.fill('#re-inicio', '15:30');
   await page.fill('#re-fim', '17:30');
+  // Sin conflicto todavía, la excepción explícita no debe existir en pantalla.
+  const override0 = page.locator('.modal button', { hasText: /mesmo assim/i });
+  if (await override0.count() && await override0.first().isVisible()) {
+    throw new Error('el botón de excepción "mesmo assim" está dibujado sin que haya ningún conflicto');
+  }
   const rescheduleCalls = watchApi(page, /\/api\/admin\/tasks\/\d+\/reschedule/);
   await page.click('.modal button[type="submit"]');
   await page.waitForSelector('.modal .alert--warn', { timeout: 20000 }).catch(async (err) => {
@@ -790,6 +814,7 @@ await check(19, 'El sistema detecta conflictos de horario antes de confirmar', '
   });
   const override = page.locator('.modal button', { hasText: /mesmo assim/i });
   if (!(await override.count())) throw new Error('el conflicto no ofrece la excepción explícita "Reprogramar mesmo assim"');
+  if (!(await override.first().isVisible())) throw new Error('la excepción explícita existe pero no se dibuja con el conflicto en pantalla');
   await shot(page, 'v11-13-conflito-horario.png');
   const text = (await page.locator('.modal').first().textContent()).replace(/\s+/g, ' ');
   if (!/conflito/i.test(text)) throw new Error('la ventana no menciona el conflicto');

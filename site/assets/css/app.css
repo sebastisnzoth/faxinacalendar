@@ -45,6 +45,14 @@
 *::before,
 *::after { box-sizing: border-box; }
 
+/*
+ * O atributo `hidden` vem da folha de estilos do NAVEGADOR, e qualquer `display` de autor
+ * (.btn, .panel, .grid, .indicators…) ganha-lhe: sem esta regra, um painel fechado, a vista
+ * pública por trás da administração ou o botão "Manter mesmo assim" ficavam DESENHADOS à
+ * mesma. Capturas reais do Chromium (run 48416621283) mostraram exactamente isso.
+ */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {

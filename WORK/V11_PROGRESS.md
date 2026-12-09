@@ -310,3 +310,29 @@ Push de estos arreglos → ver `local-e2e.yml` en verde (30/30 + 104/104 + 18/18
 merge del PR #2 → redesplegar Pages y Vercel → reejecutar `browser.mjs` y
 `retired-surface.mjs` **contra producción** (ahora con las versiones coincidiendo) → etiqueta
 `v1.1.0` sólo si los controles críticos pasan.
+
+### 6. Las capturas de CI (ya en el repo) confirmaron los tres diagnósticos… y añadieron un cuarto
+
+El paso de capturas del run de *push* subió `WORK/screenshots/` al repositorio, incluidas las
+tres del fallo (`fail-08/19/21-desktop.png`). Verlas cerró el círculo:
+
+* **fail-08**: la administración abierta con la sesión anterior y sin formulario de login →
+  `sessionStorage` sobrevivía a la navegación. El control 08 ahora limpia la sesión: la
+  recarga es una sesión nueva de verdad.
+* **fail-19**: la agenda **sin ninguna ventana** → el guardado había tenido éxito porque no
+  existía el servicio solapado (el 409 lo impedía crear). Sin conflicto no hay aviso que
+  mostrar: el arnés se contradecía solo. Corregido grabando el solapamiento con
+  `ignore_conflicts` y verificando también la excepción explícita.
+* **fail-21**: la ventana de conversión con los cuatro responsables **sin marcar** y el error
+  422 «Com horário confirmado é preciso informar ao menos um funcionário responsável.» → la
+  selección no llegó a registrarse; de ahí las esperas deterministas, el selector acotado al
+  grupo `role="group"`, el `aria-pressed` verificado y el diagnóstico del servidor.
+
+**Cuarto defecto, real y de CSS:** el atributo `hidden` viene de la hoja del navegador y
+cualquier `display` de autor le gana. Con `.btn { display:inline-flex }`, `.panel`, `.grid` e
+`.indicators` en `display`, en Chromium quedaban dibujados los módulos cerrados apilados bajo
+el abierto, la caja de conflictos vacía, el marco de indicadores sin sesión y —lo peor— los
+botones destructivos «Manter mesmo assim» / «Reprogramar mesmo assim» **siempre visibles**,
+incluso junto al 422 de fail-21. Arreglo de una línea: `[hidden] { display: none !important; }`,
+más aserciones de CSS aplicado (getClientRects / isVisible) en los controles 2, 10 y 19 del
+arnés de navegador: lo que el CSS dibuja se verifica con el CSS aplicado, no con atributos.
