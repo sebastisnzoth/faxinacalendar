@@ -14,6 +14,14 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: e2e-browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   browser:
     name: Chromium (emulacion desktop/Android/iPhone/tablet)
@@ -49,6 +57,49 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Publicar informe (anotaciones + comentario en el PR)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "tests/e2e/artifacts/report.json";
+            if (!fs.existsSync(p)) { console.log("::error::sin informe tests/e2e/artifacts/report.json"); process.exit(0); }
+            const r = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (r.fatal) console.log("::error title=fatal::" + String(r.fatal).replace(/\n/g, " ").slice(0, 400));
+            const all = r.results || [];
+            const fails = all.filter((x) => x.status !== "PASS");
+            for (const x of fails.slice(0, 25)) {
+              console.log("::error title=" + x.target + "/" + x.viewport + "::" + x.name + " -> " + String(x.error || "").replace(/\n/g, " ").slice(0, 300));
+            }
+            const s = r.summary || {};
+            console.log("::notice title=E2E navegador::total=" + s.total + " pass=" + s.pass + " fail=" + s.fail + " fatal=" + (r.fatal ? "si" : "no"));
+            const clean = (v, n) => String(v == null ? "" : v).replace(/\|/g, "/").replace(/\r?\n/g, " ").slice(0, n);
+            const lines = [
+              "<!-- faxina-e2e-browser -->",
+              "## E2E de navegador — Playwright + Chromium (emulacion)",
+              "",
+              "Modo: **emulacion** con perfiles Android 14 (Pixel 8), iPhone iOS 17.5, iPadOS y escritorio 1440x900. No son dispositivos fisicos.",
+              "",
+              "Run: " + process.env.GITHUB_SERVER_URL + "/" + process.env.GITHUB_REPOSITORY + "/actions/runs/" + process.env.GITHUB_RUN_ID + " · commit `" + String(process.env.GITHUB_SHA || "").slice(0, 7) + "`",
+              ""
+            ];
+            if (r.fatal) lines.push("> **Error fatal:** `" + clean(r.fatal, 300) + "`", "");
+            lines.push("| Target | Emulacion | Check | Resultado |", "| --- | --- | --- | --- |");
+            for (const x of all) {
+              lines.push("| " + x.target + " | " + x.viewport + " | " + clean(x.name, 120) + " | " + (x.status === "PASS" ? "PASS — " + clean(x.detail, 110) : "**FAIL** — " + clean(x.error, 260)) + " |");
+            }
+            lines.push("", "**Total:** " + (s.total || all.length) + " · **PASS:** " + (s.pass || 0) + " · **FAIL:** " + (s.fail || 0), "");
+            lines.push("<details><summary>Configuración de la API observada</summary>", "", "```json", JSON.stringify(s.api_config || r.api_config || null, null, 2), "```", "", "</details>");
+            fs.writeFileSync("/tmp/e2e-comment.md", lines.join("\n"));
+            console.log("informe preparado: " + all.length + " checks, " + fails.length + " fallos");
+          '
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -f /tmp/e2e-comment.md ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/e2e-comment.md --edit-last \
+              || gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/e2e-comment.md
+          fi
+
       - name: Resumen
         if: always()
         run: |
@@ -57,16 +108,5 @@ jobs:
             echo ""
             echo "Modo: **emulacion** (perfiles Android 14 / iPhone 17.5 / iPadOS / escritorio). No son dispositivos fisicos."
             echo ""
-            echo "| Target | Dispositivo emulado | Check | Status |"
-            echo "| --- | --- | --- | --- |"
-            node -e "
-              const fs = require('fs');
-              const p = 'tests/e2e/artifacts/report.json';
-              if (!fs.existsSync(p)) { console.log('| - | - | sin informe | - |'); process.exit(0); }
-              const r = JSON.parse(fs.readFileSync(p, 'utf8'));
-              if (r.fatal) { console.log('| - | - | error fatal: ' + String(r.fatal).slice(0, 120).replace(/\|/g, '/') + ' | ❌ |'); }
-              const rows = (r.results || []).map((x) => \`| \${x.target} | \${x.viewport} | \${String(x.name).replace(/\|/g, '/')} | \${x.status === 'PASS' ? '✅ ' + String(x.detail || '').replace(/\|/g, '/').slice(0, 70) : '❌ ' + String(x.error || '').replace(/\|/g, '/').slice(0, 90)} |\`);
-              console.log(rows.join('\n'));
-              if (r.summary) console.log(\`\n**Total:** \${r.summary.total} · **PASS:** \${r.summary.pass} · **FAIL:** \${r.summary.fail}\`);
-            "
+            if [ -f /tmp/e2e-comment.md ]; then tail -n +8 /tmp/e2e-comment.md; else echo "_sin informe_"; fi
           } >> "$GITHUB_STEP_SUMMARY"

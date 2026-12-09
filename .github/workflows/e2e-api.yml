@@ -55,6 +55,23 @@ jobs:
         run: |
           node -e "const r=require('./tests/e2e/artifacts/api-report.json');const s=r.summary||{};console.log('## E2E API / Neon\n');if(r.status==='BLOCKED'){console.log('**BLOCKED**: '+r.reason);process.exit(0);}console.log('| Métrica | Valor |');console.log('| --- | --- |');console.log('| Total | '+(s.total||0)+' |');console.log('| PASS | '+(s.pass||0)+' |');console.log('| FAIL | '+(s.fail||0)+' |');console.log('\n| Suíte | Total | PASS | FAIL |');console.log('| --- | --- | --- | --- |');for(const x of (s.suites||[])){console.log('| '+x.suite+' | '+(x.total||0)+' | '+(x.pass||0)+' | '+(x.fail||0)+' |');}" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Anotar resultados
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "tests/e2e/artifacts/api-report.json";
+            if (!fs.existsSync(p)) { console.log("::error::sin informe tests/e2e/artifacts/api-report.json"); process.exit(0); }
+            const r = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (r.status === "BLOCKED") { console.log("::warning title=E2E API BLOCKED::" + String(r.reason || "").slice(0, 200)); }
+            const s = r.summary || {};
+            for (const x of (s.suites || [])) {
+              const lvl = x.fail > 0 ? "error" : (x.status === "BLOCKED" ? "warning" : "notice");
+              console.log("::" + lvl + " title=" + x.suite + "::total=" + (x.total || 0) + " pass=" + (x.pass || 0) + " fail=" + (x.fail || 0));
+            }
+            console.log("::notice title=E2E API::total=" + (s.total || 0) + " pass=" + (s.pass || 0) + " fail=" + (s.fail || 0) + " blocked=" + (s.blocked || 0));
+          '
+
       - name: Subir informe
         if: always()
         uses: actions/upload-artifact@v4
