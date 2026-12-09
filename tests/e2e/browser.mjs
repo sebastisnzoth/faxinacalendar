@@ -72,7 +72,15 @@ function record(target, viewport, name, status, detail = null, error = null) {
 async function check(browser, target, viewport, name, fn) {
   const options = VIEWPORTS[viewport];
   if (!options || !options.viewport) throw new Error(`perfil de emulación desconocido: ${viewport}`);
-  const context = await browser.newContext({ ...options, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+  // `bypassCSP: true` es imprescindible desde que el sitio sirve una CSP estricta
+  // (`script-src 'self'`, sin 'unsafe-eval'): Playwright ejecuta `page.evaluate` y
+  // `page.waitForFunction` evaluando una función serializada dentro de la página, y eso
+  // es exactamente lo que la CSP prohíbe. La aplicación no usa eval en ningún sitio —la
+  // CSP se verifica por cabeceras en tests/e2e/retired-surface.mjs—; lo que se relaja
+  // aquí es sólo el contexto de prueba, nunca el sitio publicado.
+  const context = await browser.newContext({
+    ...options, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', bypassCSP: true,
+  });
   const page = await context.newPage();
   // Garantía anti-falso-verde: la página debe abrir con el viewport del perfil.
   const actual = page.viewportSize();

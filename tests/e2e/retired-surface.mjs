@@ -235,6 +235,8 @@ await check('Cabeceras de segurança no sitio estático (CSP sem scripts inline)
   const csp = res.headers['content-security-policy'] || '';
   assert(csp.includes("script-src 'self'"), `a CSP do sitio deveria limitar os scripts: "${csp}"`);
   assert(!csp.includes("script-src 'unsafe-inline'") && !/'unsafe-inline'[^;]*script/.test(csp), 'a CSP do sitio permite scripts inline');
+  assert(!csp.includes('unsafe-eval'), 'a CSP do sitio permite eval (script-src/BlobBuilder): vector clássico de XSS');
+  assert(csp.includes("object-src 'none'"), 'a CSP do sitio não exclui objetos/plugin');
   assert(csp.includes("frame-ancestors 'none'"), 'a CSP do sitio não impede o enquadramento');
   assert(csp.includes('connect-src'), 'a CSP do sitio não limita as ligações à API');
   assertEqual(res.headers['x-content-type-options'], 'nosniff', 'X-Content-Type-Options do sitio');
