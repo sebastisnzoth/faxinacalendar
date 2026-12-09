@@ -1,0 +1,122 @@
+name: E2E browser (Playwright)
+
+# - pull_request: corre ANTES del merge, solo contra el origen de Vercel
+#   (GitHub Pages todavía sirve la versión anterior de main).
+# - push en main / despacho manual: corre contra los DOS orígenes de producción.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Origen a verificar (all | vercel-origin | github-pages)'
+        required: false
+        default: 'all'
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: e2e-browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Chromium (emulacion desktop/Android/iPhone/tablet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar Playwright + Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.49.1 > /tmp/pw-npm.log 2>&1
+          if [ ! -d node_modules/playwright ]; then
+            echo "::error title=install-npm::$(tail -n 6 /tmp/pw-npm.log | tr '\n' ' ' | cut -c1-500)"
+            exit 1
+          fi
+          npx playwright install --with-deps chromium > /tmp/pw-browser.log 2>&1 \
+            || npx playwright install chromium >> /tmp/pw-browser.log 2>&1
+          if ! node -e "require('playwright').chromium.launch({ args: ['--no-sandbox'] }).then((b) => b.close()).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); })"; then
+            echo "::error title=install-chromium::$(tail -n 8 /tmp/pw-browser.log | tr '\n' ' ' | cut -c1-500)"
+            exit 1
+          fi
+          echo "Playwright + Chromium listos."
+
+      - name: Ejecutar suite E2E de navegador
+        run: node tests/e2e/browser.mjs
+        env:
+          # En un pull_request GitHub Pages aun sirve la version anterior de main,
+          # por eso se verifica solo el origen de Vercel antes del merge.
+          FAXINA_E2E_TARGETS: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event_name == 'pull_request' && 'vercel-origin' || 'all') }}
+
+      - name: Subir informe y capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-browser-report-${{ github.run_number }}
+          path: |
+            tests/e2e/artifacts/report.json
+            tests/e2e/artifacts/*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publicar informe (anotaciones + comentario en el PR)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "tests/e2e/artifacts/report.json";
+            if (!fs.existsSync(p)) { console.log("::error::sin informe tests/e2e/artifacts/report.json"); process.exit(0); }
+            const r = JSON.parse(fs.readFileSync(p, "utf8"));
+            if (r.fatal) console.log("::error title=fatal::" + String(r.fatal).replace(/\n/g, " ").slice(0, 400));
+            const all = r.results || [];
+            const fails = all.filter((x) => x.status !== "PASS");
+            for (const x of fails.slice(0, 25)) {
+              console.log("::error title=" + x.target + "/" + x.viewport + "::" + x.name + " -> " + String(x.error || "").replace(/\n/g, " ").slice(0, 300));
+            }
+            const s = r.summary || {};
+            console.log("::notice title=E2E navegador::total=" + s.total + " pass=" + s.pass + " fail=" + s.fail + " fatal=" + (r.fatal ? "si" : "no"));
+            const clean = (v, n) => String(v == null ? "" : v).replace(/\|/g, "/").replace(/\r?\n/g, " ").slice(0, n);
+            const lines = [
+              "<!-- faxina-e2e-browser -->",
+              "## E2E de navegador — Playwright + Chromium (emulacion)",
+              "",
+              "Modo: **emulacion** con perfiles Android 14 (Pixel 8), iPhone iOS 17.5, iPadOS y escritorio 1440x900. No son dispositivos fisicos.",
+              "",
+              "Run: " + process.env.GITHUB_SERVER_URL + "/" + process.env.GITHUB_REPOSITORY + "/actions/runs/" + process.env.GITHUB_RUN_ID + " · commit `" + String(process.env.GITHUB_SHA || "").slice(0, 7) + "`",
+              ""
+            ];
+            if (r.fatal) lines.push("> **Error fatal:** `" + clean(r.fatal, 300) + "`", "");
+            lines.push("| Target | Emulacion | Check | Resultado |", "| --- | --- | --- | --- |");
+            for (const x of all) {
+              lines.push("| " + x.target + " | " + x.viewport + " | " + clean(x.name, 120) + " | " + (x.status === "PASS" ? "PASS — " + clean(x.detail, 110) : "**FAIL** — " + clean(x.error, 260)) + " |");
+            }
+            lines.push("", "**Total:** " + (s.total || all.length) + " · **PASS:** " + (s.pass || 0) + " · **FAIL:** " + (s.fail || 0), "");
+            lines.push("<details><summary>Configuración de la API observada</summary>", "", "```json", JSON.stringify(s.api_config || r.api_config || null, null, 2), "```", "", "</details>");
+            fs.writeFileSync("/tmp/e2e-comment.md", lines.join("\n"));
+            console.log("informe preparado: " + all.length + " checks, " + fails.length + " fallos");
+          '
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -f /tmp/e2e-comment.md ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/e2e-comment.md --edit-last \
+              || gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/e2e-comment.md
+          fi
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "## E2E de navegador (Playwright + Chromium)"
+            echo ""
+            echo "Modo: **emulacion** (perfiles Android 14 / iPhone 17.5 / iPadOS / escritorio). No son dispositivos fisicos."
+            echo ""
+            if [ -f /tmp/e2e-comment.md ]; then tail -n +8 /tmp/e2e-comment.md; else echo "_sin informe_"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
