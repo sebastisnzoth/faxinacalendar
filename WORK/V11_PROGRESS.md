@@ -336,3 +336,34 @@ botones destructivos «Manter mesmo assim» / «Reprogramar mesmo assim» **siem
 incluso junto al 422 de fail-21. Arreglo de una línea: `[hidden] { display: none !important; }`,
 más aserciones de CSS aplicado (getClientRects / isVisible) en los controles 2, 10 y 19 del
 arnés de navegador: lo que el CSS dibuja se verifica con el CSS aplicado, no con atributos.
+
+### 7. Segunda ronda de CI (22b2146): el CSS ya se verifica, y dos errores de navegación del arnés
+
+`e2e.yml` y `e2e-api.yml` pasaron en verde con la puerta de versión (producción en V1.0 →
+controles de superficie nueva OMITIDOS con motivo, nada inventado). En `local-e2e` cayeron
+sólo dos controles, y otra vez las capturas del run de push dijeron exactamente qué:
+
+* **02** — mi aserción de "módulos dibujados a la vez" contaba el cuerpo interno de la agenda
+  (`div.panel[data-agenda-body]`, sin id), que vive DENTRO del panel abierto y siempre se
+  dibuja. La aserción ahora mira sólo `.panel[role="tabpanel"]` (los cinco módulos).
+* **21** — la captura muestra la conversión **ya hecha** (servicio `[E2E]-… agendar pela
+  interface` el martes 22/12, ventana cerrada): el timeout era de `gotoAdminDate`, que
+  esperaba que el texto `[data-period]` contuviera la fecha pedida… imposible en vista
+  Semana, donde ese texto es el rango lunes→domingo. Ahora la espera acepta también las
+  celdas pintadas con `data-date`, válidas en Día, Semana y Mes.
+
+### 8. Activación administrativa atómica (punto 9 del encargo)
+
+El UPDATE de `repo.bootstrapAdmin` no era condicional: dos activaciones simultáneas pasaban
+ambas la comprobación previa (las dos leen `password_hash NULL`) y las dos grababan —la
+última gagnaba y el token servía dos veces. Ahora el UPDATE lleva `AND password_hash IS
+NULL` dentro de la transacción: la segunda solicitud queda bloqueada por el candado de la
+fila y, al reevaluarse el WHERE tras el COMMIT de la primera, obtiene cero filas → 409
+`already_activated` (404 sólo si la cuenta no existe).
+
+Prueba nueva en `s2_auth_b`, ejecutada de verdad sobre la base efímera: **8 activaciones
+simultáneas → 1 ganadora + 7×409**, un solo hash scrypt, una sola contraseña válida, una sola
+entrada de auditoría; y una ráfaga HTTP de 4 `POST /api/auth/bootstrap` sobre la cuenta ya
+activada → 4×409. La cuenta del propietario no se toca en ninguna prueba (aislamiento ya
+verificado por el ciclo de un solo uso). Con esto las suítes de servidor quedan en
+**105/105 PASS**.

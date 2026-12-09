@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "updated_at": "2026-12-09T23:05:00Z",
+  "updated_at": "2026-12-09T23:55:00Z",
   "note": "Resultados REALES de ejecución. runs[] = ejecuciones contra bases efímeras con la aplicación en marcha; ci_runs[] = ejecuciones en GitHub Actions con su diagnóstico. Nada se da por verificado sin ejecutarse: lo que no puede evaluarse en un entorno se registra OMITIDO/BLOCKED con su motivo.",
   "runs": [
     {
@@ -544,6 +544,25 @@
       "cause": "Mismo desorden de despliegue: 3 controles V1.1 contra una producción en V1.0 (identidad, módulos administrativos, \"Selecione seu nome\").",
       "fix": "La misma puerta de versión: cada origen se registra BLOCKED con el motivo y el arnés no inventa resultados; el comentario del PR lo dice explícitamente. Después del deploy (push a main / despacho manual) todos los controles corren.",
       "verified": "PENDIENTE de la siguiente ejecución"
+    },
+    {
+      "workflow": "local-e2e.yml",
+      "run_id": 48421745283,
+      "commit": "22b2146",
+      "conclusion": "failure",
+      "failures": [
+        {
+          "item": "browser-local 02",
+          "cause": "La aserción de módulos dibujados contaba también el cuerpo interno de la agenda (div.panel[data-agenda-body], sin id), que siempre está dibujado dentro del panel abierto.",
+          "fix": "La aserción se limita a .panel[role=\"tabpanel\"] (los cinco módulos)."
+        },
+        {
+          "item": "browser-local 21",
+          "cause": "gotoAdminDate esperaba que el texto [data-period] contuviera la fecha pedida: en vista Semana ese texto es el rango lunes→domingo y nunca contiene un día intermedio (22/12). La conversión SÍ había funcionado (la captura lo muestra: servicio creado el 22/12 y ventana cerrada); el timeout era de la navegación posterior.",
+          "fix": "gotoAdminDate acepta también las celdas pintadas con data-date (válidas en Día, Semana y Mes)."
+        }
+      ],
+      "notes": "Checks 19 y 20 pasaron con las correcciones anteriores; la captura v11-13-conflito-horario.png ya existe en el repo."
     }
   ],
   "app_defects_found_by_tests": [
@@ -562,6 +581,13 @@
       "evidence": "Capturas reales de Chromium del run 48416621283 ya dentro del repo: WORK/screenshots/fail-21-desktop.png (el botón \"Manter mesmo assim\" visible junto al error 422 y un panel cerrado dibujado detrás de la ventana) y fail-19-desktop.png (la ventana cerrada porque el guardado SIN conflicto tuvo éxito).",
       "fix": "Una regla de una línea: `[hidden] { display: none !important; }`. Con ella el atributo vuelve a comportarse como especifica el HTML en todo el sitio.",
       "verified": "dom-local 18/18 (estructura) y nuevas aserciones de CSS aplicado en browser-local: el control 2 mide con getClientRects que sólo se dibuja #panel-agenda y ninguna vista cerrada; el control 10 exige que #indicadores no se dibuje sin sesión; el control 19 exige que la excepción explícita no exista en pantalla sin conflicto y sí con él."
+    },
+    {
+      "id": "D-bootstrap-race",
+      "where": "lib/repo.js → bootstrapAdmin()",
+      "defect": "El UPDATE de activación no era condicional: dos solicitudes simultáneas pasaban ambas la comprobación previa de auth.bootstrap (las dos leían password_hash NULL) y las dos grababan; la última escritura ganaba y el token de activación servía más de una vez.",
+      "fix": "UPDATE condicional `AND password_hash IS NULL` dentro de la misma transacción: la segunda solicitud queda bloqueada por el candado de la fila y al reevaluarse el WHERE tras el COMMIT de la primera obtiene cero filas → 409 already_activated (404 sólo si la cuenta no existe).",
+      "verified": "Prueba nueva en s2_auth_b ejecutada de verdad sobre la base efímera: 8 repo.bootstrapAdmin simultáneos → 1 ganado + 7×409 already_activated, un solo hash scrypt, una sola contraseña válida, una sola auditoría; y ráfaga HTTP de 4 POST /api/auth/bootstrap sobre la cuenta ya activada → 4×409. La cuenta del propietario no se modifica en ninguna prueba. api-suites: 105/105."
     }
   ]
 }

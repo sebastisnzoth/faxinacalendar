@@ -132,8 +132,17 @@ async function gotoAdminDate(page, iso) {
   await page.fill('#agenda-data', iso);
   await page.waitForFunction(
     (wanted) => {
+      /*
+       * El texto del período sólo contiene la fecha pedida en vista Día (en Semana muestra
+       * el rango lunes→domingo y en Mes el mes completo): se compara también contra las
+       * celdas pintadas, que sí llevan data-date en las tres vistas. Esperar sólo el texto
+       * dejaba la Semana colgada 20 s aunque el servicio ya estuviera creado
+       * (run 48421745283, control 21, visible en su captura).
+       */
       const period = document.querySelector('#panel-agenda [data-period]');
-      return Boolean(period && period.textContent.includes(wanted));
+      if (period && period.textContent.includes(wanted)) return true;
+      const body = document.querySelector('#panel-agenda [data-agenda-body]');
+      return Boolean(body && body.querySelector(`[data-date="${wanted}"]`));
     },
     iso,
     { timeout: 20000 },
@@ -355,7 +364,8 @@ await check(2, 'Después del login se abre directamente la agenda semanal', 'des
   const drawn = await page.evaluate(() => {
     const paints = (node) => Boolean(node) && node.getClientRects().length > 0;
     return {
-      panels: [...document.querySelectorAll('.panel')].filter(paints).map((n) => n.id),
+      // Sólo los módulos: el cuerpo interno de la agenda también lleva la clase .panel.
+      panels: [...document.querySelectorAll('.panel[role="tabpanel"]')].filter(paints).map((n) => n.id),
       vistas: ['#view-public', '#view-login'].filter((sel) => paints(document.querySelector(sel))),
     };
   });
@@ -418,7 +428,18 @@ await check(5, 'Se pueden atribuir varios funcionarios al mismo servicio', 'desk
   if (!names.some((n) => n.includes('Mirna')) || !names.some((n) => n.includes('Melisa'))) {
     throw new Error(`faltan nombres: ${JSON.stringify(names)}`);
   }
-  return `2 responsables en el mismo servicio: ${names.join(' + ')}`;
+  // La atribución múltiple no es sólo pintura: filas reales en PostgreSQL.
+  const rows5 = await withDb((client) => client.query(
+    `SELECT e.name FROM public.assignments a
+       JOIN public.tasks t ON t.id = a.task_id
+       JOIN public.employees e ON e.id = a.employee_id
+      WHERE t.date = $1::date ORDER BY e.name`, [REAL_DAY],
+  ));
+  const inDb5 = rows5.rows.map((r) => r.name);
+  if (JSON.stringify(inDb5) !== JSON.stringify(['Melisa', 'Mirna'])) {
+    throw new Error(`en PostgreSQL la atribución múltiple quedó como ${JSON.stringify(inDb5)}`);
+  }
+  return `2 responsables en el mismo servicio: ${names.join(' + ')} · filas en assignments: ${inDb5.join(' + ')}`;
 });
 
 /* 6 — cambiar la atribución existente */
@@ -452,7 +473,13 @@ await check(7, 'Se puede retirar un funcionario atribuido', 'desktop', async (pa
   if (names.length !== 0) throw new Error(`quedan responsables: ${JSON.stringify(names)}`);
   const back = await page.isVisible(`#panel-agenda .week__day[data-date="${REAL_DAY}"] .svc [data-unassigned]`);
   if (!back) throw new Error('el aviso "Sem responsável" no volvió al retirar a todos');
-  return 'retirada individual y total; el servicio vuelve a ⚠️ Sem responsável';
+  // Retirar también es escritura real: ninguna fila de atribución para ese servicio.
+  const rows7 = await withDb((client) => client.query(
+    `SELECT COUNT(*)::int AS n FROM public.assignments a
+       JOIN public.tasks t ON t.id = a.task_id WHERE t.date = $1::date`, [REAL_DAY],
+  ));
+  if (rows7.rows[0].n !== 0) throw new Error(`quedan ${rows7.rows[0].n} atribuciones en PostgreSQL tras retirarlas`);
+  return 'retirada individual y total; el servicio vuelve a ⚠️ Sem responsável y assignments queda sin filas para ese día';
 });
 
 /* 8 — persistencia en la base de datos */
