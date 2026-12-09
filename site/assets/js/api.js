@@ -4,11 +4,12 @@
 
 const HOST = globalThis.location?.hostname || '';
 
+// Sin atajos de configuración en el cliente: la URL de la API se deduce del origen.
+// Existió un override por `localStorage('faxina.api')` que permitía apuntar la app a
+// cualquier host; se retiró antes del release porque sólo servía para depurar y
+// ampliaba el daño posible de un XSS (la CSP `connect-src` lo habría bloqueado, pero
+// la superficie no aporta nada).
 function resolveApiBase() {
-  try {
-    const override = globalThis.localStorage?.getItem('faxina.api');
-    if (override) return override.replace(/\/$/, '');
-  } catch (_) {}
   if (HOST.endsWith('github.io')) return 'https://faxinacalendar-backend.vercel.app/api';
   return '/api';
 }

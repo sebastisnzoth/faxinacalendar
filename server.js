@@ -11,6 +11,8 @@ try {
   apiLoadError = err && err.stack ? err.stack : String(err);
 }
 
+const { siteSecurityHeaders } = require('./lib/http');
+
 const SITE_DIR = path.join(__dirname, 'site');
 
 const MIME_TYPES = {
@@ -60,7 +62,8 @@ const server = http.createServer(async (req, res) => {
     // superficie expuesta es /api/*.
     if (url.pathname.startsWith('/api/')) {
       if (typeof apiHandler !== 'function') {
-        return res.html(`API INDISPONÍVEL:\n${apiLoadError || 'handler não carregado'}`, 200);
+        // O stack real da falha de carga é informação interna: não se expõe.
+        return res.status(503).json({ error: 'API indisponível nesta instância.' });
       }
       return await apiHandler(req, res, url);
     }
@@ -77,14 +80,16 @@ const server = http.createServer(async (req, res) => {
       const ext = path.extname(filePath).toLowerCase();
       res.writeHead(200, {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'X-Content-Type-Options': 'nosniff',
+        ...siteSecurityHeaders(),
       });
       return res.end(fs.readFileSync(filePath));
     }
 
     return res.status(404).json({ error: 'Não encontrado' });
   } catch (err) {
-    return res.html(`ERRO: ${err && err.stack ? err.stack : String(err)}`, 500);
+    // Nunca se devolve o stack ao cliente: só o servidor o regista.
+    console.error('[server] erro não tratado:', err && err.stack ? err.stack : String(err));
+    return res.status(500).json({ error: 'Erro interno do servidor.' });
   }
 });
 
