@@ -3,7 +3,13 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const apiHandler = require('./backend/index');
+let apiHandler = null;
+let apiLoadError = null;
+try {
+  apiHandler = require('./backend/index');
+} catch (err) {
+  apiLoadError = err && err.stack ? err.stack : String(err);
+}
 
 const SITE_DIR = path.join(__dirname, 'site');
 
@@ -56,6 +62,7 @@ const server = http.createServer(async (req, res) => {
         cwd: process.cwd(),
         dirname: __dirname,
         apiHandlerType: typeof apiHandler,
+        apiLoadError,
         envNames: Object.keys(process.env).filter((k) => !k.startsWith('VERCEL_') && !k.startsWith('TURBO_') && !k.startsWith('NEXT_')).sort(),
         siteDirExists: fs.existsSync(SITE_DIR),
         siteFiles: fs.existsSync(SITE_DIR) ? fs.readdirSync(SITE_DIR) : [],
@@ -64,6 +71,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/srv/')) {
+      if (typeof apiHandler !== 'function') {
+        return res.html(`API INDISPONÍVEL:\n${apiLoadError || 'handler não carregado'}`, 200);
+      }
       return await apiHandler(req, res, url);
     }
 
