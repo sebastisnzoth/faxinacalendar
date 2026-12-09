@@ -36,8 +36,18 @@ jobs:
 
       - name: Instalar Playwright + Chromium
         run: |
-          npm install --no-save --no-audit --no-fund playwright@1.49.1
-          npx playwright install --with-deps chromium
+          npm install --no-save --no-audit --no-fund playwright@1.49.1 > /tmp/pw-npm.log 2>&1
+          if [ ! -d node_modules/playwright ]; then
+            echo "::error title=install-npm::$(tail -n 6 /tmp/pw-npm.log | tr '\n' ' ' | cut -c1-500)"
+            exit 1
+          fi
+          npx playwright install --with-deps chromium > /tmp/pw-browser.log 2>&1 \
+            || npx playwright install chromium >> /tmp/pw-browser.log 2>&1
+          if ! node -e "require('playwright').chromium.launch({ args: ['--no-sandbox'] }).then((b) => b.close()).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); })"; then
+            echo "::error title=install-chromium::$(tail -n 8 /tmp/pw-browser.log | tr '\n' ' ' | cut -c1-500)"
+            exit 1
+          fi
+          echo "Playwright + Chromium listos."
 
       - name: Ejecutar suite E2E de navegador
         run: node tests/e2e/browser.mjs
