@@ -3,7 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const apiHandler = require('./api/index');
+const apiHandler = require('./backend/index');
 
 const SITE_DIR = path.join(__dirname, 'site');
 
