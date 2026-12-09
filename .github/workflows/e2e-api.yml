@@ -11,7 +11,7 @@ on:
       suites:
         description: 'Suítes (separadas por vírgula)'
         required: false
-        default: 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s5_cleanup'
+        default: 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s5_cleanup'
 
 permissions:
   contents: read

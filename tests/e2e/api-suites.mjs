@@ -14,7 +14,7 @@ function argValue(flag, fallback) {
 }
 
 const BASE = argValue('--base', 'https://faxinacalendar-backend.vercel.app/srv');
-const SUITES = argValue('--suites', 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s5_cleanup').split(',').map((s) => s.trim()).filter(Boolean);
+const SUITES = argValue('--suites', 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s5_cleanup').split(',').map((s) => s.trim()).filter(Boolean);
 const KEY = process.env.FAXINA_MAINTENANCE_KEY || '';
 const ARTIFACTS = path.resolve('tests/e2e/artifacts');
 fs.mkdirSync(ARTIFACTS, { recursive: true });
