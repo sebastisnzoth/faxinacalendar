@@ -678,7 +678,14 @@ function taskModal({ task = null, employees = null, onSaved } = {}) {
       }),
     ]);
     const unlockReasonInput = unlockBox.querySelector('#task-unlock-reason');
-    let unlockRequested = false;
+    // Si el agendamento YA está protegido, el motivo se pide desde el principio:
+    // cualquier cambio de agenda exige confirm_unlock (423 si falta).
+    let unlockRequested = Boolean(task?.protected_date);
+    if (unlockRequested) {
+      unlockBox.hidden = false;
+      unlockBox.querySelector('p').textContent =
+        '🔒 Data protegida: qualquer alteração de agenda será registrada como exceção, com o motivo abaixo.';
+    }
 
     function syncTimeInputs() {
       const enabled = timeKnown.checked;

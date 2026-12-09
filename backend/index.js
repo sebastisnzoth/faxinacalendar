@@ -259,7 +259,7 @@ async function handle(req, res, url) {
       const body = await readBody(req);
       const ignoreConflicts = validate.bool(body.ignore_conflicts, 'ignore_conflicts', false);
       const created = await repo.createTask(validate.taskPayload(body, { partial: false }), { ignoreConflicts });
-      return respond(req, res, url, 201, { task: created });
+      return respond(req, res, url, 201, { task: { ...created, pending_confirmations: services.pendingConfirmations(created) } });
     }
 
     if (id && !sub && method === 'GET') {
@@ -295,7 +295,10 @@ async function handle(req, res, url) {
       const ignoreConflicts = validate.bool(body.ignore_conflicts, 'ignore_conflicts', false);
       const unlock = validate.unlockConfirmation(body);
       const updated = await repo.updateTask(id, payload, { ignoreConflicts, unlock });
-      return respond(req, res, url, 200, { task: updated, rescheduled: true });
+      return respond(req, res, url, 200, {
+        task: { ...updated, pending_confirmations: services.pendingConfirmations(updated) },
+        rescheduled: true,
+      });
     }
 
     throw new HttpError(405, `Método ${method} não permitido neste recurso.`);
