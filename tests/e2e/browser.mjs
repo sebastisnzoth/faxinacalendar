@@ -30,18 +30,18 @@ const PRIVATE_ADDRESS = 'Rua Privada 123';
  */
 const VIEWPORTS = {
   android: {
-    width: 412, height: 915, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625,
+    viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625,
     userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
   },
   iphone: {
-    width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
   },
   tablet: {
-    width: 834, height: 1112, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
+    viewport: { width: 834, height: 1112 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
   },
-  desktop: { width: 1440, height: 900, isMobile: false, hasTouch: false },
+  desktop: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
 };
 const MODE = 'emulacao (Playwright + Chromium headless)';
 
@@ -54,8 +54,16 @@ function record(target, viewport, name, status, detail = null, error = null) {
 }
 
 async function check(browser, target, viewport, name, fn) {
-  const context = await browser.newContext({ ...VIEWPORTS[viewport], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+  const options = VIEWPORTS[viewport];
+  if (!options || !options.viewport) throw new Error(`perfil de emulación desconocido: ${viewport}`);
+  const context = await browser.newContext({ ...options, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
   const page = await context.newPage();
+  // Garantía anti-falso-verde: la página debe abrir con el viewport del perfil.
+  const actual = page.viewportSize();
+  if (!actual || actual.width !== options.viewport.width || actual.height !== options.viewport.height) {
+    await context.close();
+    throw new Error(`emulación no aplicada en ${viewport}: viewport=${JSON.stringify(actual)} esperado=${JSON.stringify(options.viewport)}`);
+  }
   try {
     const detail = await fn(page, context);
     record(target.key, viewport, name, 'PASS', detail ?? null);
@@ -418,10 +426,12 @@ async function main() {
       await gotoApp(page, target.base);
       await page.locator('#btn-admin').click();
       await page.waitForSelector('#login-usuario, #login-senha', { timeout: 15000 });
+      // Usuario inexistente: no consume los intentos de bloqueo de la cuenta del dueño.
+      await page.fill('#login-usuario', 'e2e-usuario-inexistente');
       await page.fill('#login-senha', 'senha-incorreta-e2e');
-      await page.locator('form button[type="submit"]').click();
-      await page.waitForSelector('.alert--error', { timeout: 20000 });
-      const message = await page.textContent('.alert--error');
+      await page.locator('#view-login form button[type="submit"]').click();
+      await page.waitForSelector('#view-login .alert--error:not([hidden])', { timeout: 20000, state: 'visible' });
+      const message = await page.textContent('#view-login .alert--error:not([hidden])');
       if (!/incorretos|bloqueada|inválida/i.test(message)) throw new Error(`mensagem inesperada: ${message}`);
       const token = await page.evaluate(() => globalThis.sessionStorage.getItem('faxina.token'));
       if (token) throw new Error('sessão criada com credenciais inválidas');
