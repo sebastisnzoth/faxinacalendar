@@ -239,7 +239,13 @@ function showTaskDetail(task) {
 }
 
 async function loadPublic(silent = false) {
-  if (state.refreshing) return;
+  if (state.refreshing) {
+    // Já há uma recarga em curso: em vez de DESCARTAR o pedido do utilizador
+    // (mudar de data ou de filtro no meio de um fetch ficava sem efeito até à
+    // próxima ação), fica registado e executa-se assim que a recarga terminar.
+    state.reloadWanted = true;
+    return;
+  }
   state.refreshing = true;
   if (!silent) {
     setStatus('loading', 'Carregando…');
@@ -334,6 +340,10 @@ async function loadPublic(silent = false) {
     }
   } finally {
     state.refreshing = false;
+    if (state.reloadWanted) {
+      state.reloadWanted = false;
+      loadPublic(true);
+    }
   }
 }
 

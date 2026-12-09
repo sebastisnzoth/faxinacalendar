@@ -367,3 +367,50 @@ entrada de auditoría; y una ráfaga HTTP de 4 `POST /api/auth/bootstrap` sobre 
 activada → 4×409. La cuenta del propietario no se toca en ninguna prueba (aislamiento ya
 verificado por el ciclo de un solo uso). Con esto las suítes de servidor quedan en
 **105/105 PASS**.
+
+### 9. Merge, publicación y verificación de producción (puntos 12–14)
+
+Con los 30 checks de navegador en verde en Chromium real (run 48432884711: 30/30, más
+105/105 servidor, 18/18 DOM y superficie 12 PASS + 1 omitido por TLS) y la activación
+atómica verificada, el PR #2 se fusionó en `main` como `c486c78`.
+
+* **GitHub Pages**: run 48433146640 `success`; `site/` publicado. Verificado en vivo:
+  `app.css` servido contiene la regla `[hidden] { display: none !important; }` y la
+  cabecera V1.1.
+* **Vercel**: despliegue automático `dpl_ESGMbsjvZULah2VDioQKdBmaCsiv` sobre `c486c78`,
+  estado **READY/PROMOTED** en producción. Verificado en vivo: `GET /api/health` →
+  `version 1.1.0`, `missing_env []`; `GET /api/calendar?from=2026-12-14&to=2026-12-19` →
+  los **6 servicios fijos protegidos** (ids 86,87,88,89,91,93) sin horarios inventados y
+  los **4 funcionarios reales** (Melisa, Mirna, Naty, Tony); `GET /api/admin/status` →
+  cuenta `activated: true` a las 2026-12-09T20:33:04Z (el propietario consumió el token;
+  ninguna prueba lo toca) y `bootstrap_available: false`. Recomendación operativa:
+  revocar `ADMIN_BOOTSTRAP_TOKEN` en Vercel ahora que está consumido.
+* **Integridad de la migración 007 en Neon (punto 10)**: sigue **BLOCKED** con causa
+  honesta —el sandbox no alcanza el TLS de Neon y el job `e2e-api` no tiene el secreto
+  `FAXINA_DATABASE_URL`—; la evidencia equivalente se obtuvo sobre la base efímera
+  sembrada en estado roto (RLS desactivado, políticas heredadas, 007 deshecho): tras
+  `npm run migrate` dos veces, RLS verdadero, 0 políticas heredadas y los datos reales
+  intactos (instantáneas /tmp/snapA.json y /tmp/snapB.json). El paso manual pendiente del
+  operador es `npm run migrate` con `DATABASE_URL` en su entorno (DEPLOYMENT.md §7).
+
+### 10. Ronda post-merge en main: dos carreras y cinco premisas caducas
+
+El push a `main` ejecuta lo que la puerta de versión omitía en el PR, y encontró tres
+defectos reales, corregidos aquí sin relajar ninguna aserción:
+
+1. **`D-check18-race` (arnés)**: el check 18 de `browser-local.mjs` leía los responsables
+   con la agenda aún en esqueleto de carga. La captura `fail-18-desktop.png` del run
+   48433146655 lo prueba: toast «Responsáveis salvos: Tony.» y grelha en skeleton. Ahora
+   el check usa `saveAssign()`, que espera a que la agenda repinte celdas.
+2. **`D-reload-drop` (producto)**: `loadPublic()`/`load()` descartaban en silencio cualquier
+   petición lanzada durante una recarga en curso (elegir funcionario y cambiar de fecha
+   encadenados). Ambos cargadores registran ahora `reloadWanted` y recargan en el `finally`.
+3. **`D-legacy-suite-stale` (arnés)**: cinco premisas de la suite V1.0 de 64 checks contra
+   producción quedaron desfasadas con la interfaz V1.1 (wording «serviço(s)»/«Nenhum serviço
+   nesta data.», marca `[data-unassigned]` del aviso sin responsables, chip «Todos» sin
+   `.chip__dot`, y el texto 🔒 del modal público). Actualizadas a la wording V1.1 manteniendo
+   la exigencia: contador exacto, aviso presente y modal anunciando la fecha protegida.
+
+Pipeline local con las correcciones: servidor **105/105**, DOM **18/18**, superficie
+**12 PASS + 1 omitido (TLS)**. La verificación en Chromium real y contra producción la
+aportan los runs de CI del PR de corrección.
