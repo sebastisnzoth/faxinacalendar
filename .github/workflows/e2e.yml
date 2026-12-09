@@ -1,26 +1,22 @@
-name: E2E browser
+name: E2E browser (Playwright)
 
-# Verificação ponta a ponta em navegador real (Chromium/Playwright) contra as
-# URLs públicas. Não usa segredos: cobre a agenda pública, o layout responsivo e
-# os fluxos negativos de autentização/escrita anônima.
-
+# - pull_request: corre ANTES del merge, solo contra el origen de Vercel
+#   (GitHub Pages todavía sirve la versión anterior de main).
+# - push en main / despacho manual: corre contra los DOS orígenes de producción.
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Alvo: all | github-pages | vercel-origin'
+        description: 'Origen a verificar (all | vercel-origin | github-pages)'
         required: false
         default: 'all'
-
-permissions:
-  contents: read
-
-concurrency:
-  group: e2e-browser
-  cancel-in-progress: true
+  pull_request:
+  push:
+    branches: [main]
 
 jobs:
   browser:
+    name: Chromium (emulacion desktop/Android/iPhone/tablet)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -28,29 +24,49 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22'
 
-      - name: Install dependencies
+      - name: Instalar Playwright + Chromium
         run: |
-          npm ci --no-audit --no-fund
           npm install --no-save --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run browser E2E
+      - name: Ejecutar suite E2E de navegador
         run: node tests/e2e/browser.mjs
+        env:
+          # En un pull_request GitHub Pages aun sirve la version anterior de main,
+          # por eso se verifica solo el origen de Vercel antes del merge.
+          FAXINA_E2E_TARGETS: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.event_name == 'pull_request' && 'vercel-origin' || 'all') }}
 
-      - name: Publish summary
-        if: always()
-        run: |
-          node -e "const r=require('./tests/e2e/artifacts/report.json');const s=r.summary||{};console.log('## E2E navegador\n');console.log('| Métrica | Valor |');console.log('| --- | --- |');console.log('| Total | '+(s.total||0)+' |');console.log('| PASS | '+(s.pass||0)+' |');console.log('| FAIL | '+(s.fail||0)+' |');console.log('\n### Resultados\n');console.log('| Alvo | Viewport | Caso | Status |');console.log('| --- | --- | --- | --- |');for(const x of (r.results||[])){console.log('| '+x.target+' | '+x.viewport+' | '+x.name+' | '+x.status+' |');}" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload report and screenshots
+      - name: Subir informe y capturas
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-browser-report
-          path: tests/e2e/artifacts
+          name: e2e-browser-report-${{ github.run_number }}
+          path: |
+            tests/e2e/artifacts/report.json
+            tests/e2e/artifacts/*.png
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "## E2E de navegador (Playwright + Chromium)"
+            echo ""
+            echo "Modo: **emulacion** (perfiles Android 14 / iPhone 17.5 / iPadOS / escritorio). No son dispositivos fisicos."
+            echo ""
+            echo "| Target | Dispositivo emulado | Check | Status |"
+            echo "| --- | --- | --- | --- |"
+            node -e "
+              const fs = require('fs');
+              const p = 'tests/e2e/artifacts/report.json';
+              if (!fs.existsSync(p)) { console.log('| - | - | sin informe | - |'); process.exit(0); }
+              const r = JSON.parse(fs.readFileSync(p, 'utf8'));
+              if (r.fatal) { console.log('| - | - | error fatal: ' + String(r.fatal).slice(0, 120).replace(/\|/g, '/') + ' | ❌ |'); }
+              const rows = (r.results || []).map((x) => \`| \${x.target} | \${x.viewport} | \${String(x.name).replace(/\|/g, '/')} | \${x.status === 'PASS' ? '✅ ' + String(x.detail || '').replace(/\|/g, '/').slice(0, 70) : '❌ ' + String(x.error || '').replace(/\|/g, '/').slice(0, 90)} |\`);
+              console.log(rows.join('\n'));
+              if (r.summary) console.log(\`\n**Total:** \${r.summary.total} · **PASS:** \${r.summary.pass} · **FAIL:** \${r.summary.fail}\`);
+            "
+          } >> "$GITHUB_STEP_SUMMARY"

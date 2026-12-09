@@ -11,24 +11,44 @@ const ARTIFACTS = path.resolve('tests/e2e/artifacts');
 fs.mkdirSync(ARTIFACTS, { recursive: true });
 
 const API = 'https://faxinacalendar-backend.vercel.app/api';
-const TARGETS = [
+const ALL_TARGETS = [
   { key: 'github-pages', base: 'https://sebastisnzoth.github.io/faxinacalendar/' },
   { key: 'vercel-origin', base: 'https://faxinacalendar-backend.vercel.app/' },
 ];
+const WANTED = (process.env.FAXINA_E2E_TARGETS || 'all').split(',').map((x) => x.trim()).filter(Boolean);
+const TARGETS = WANTED.length === 0 || WANTED.includes('all')
+  ? ALL_TARGETS
+  : ALL_TARGETS.filter((t) => WANTED.includes(t.key));
 const DEMO_TITLE = '[DEMO] Limpeza — Centro';
 const DEMO_PRIVATE_TITLE = '[DEMO] Limpeza — Trindade';
 const PRIVATE_ADDRESS = 'Rua Privada 123';
 
+/**
+ * Perfiles de EMULACIÓN (Playwright + Chromium headless).
+ * No son dispositivos físicos: cada resultado se etiqueta con `mode` para que el
+ * informe distinga emulación de prueba en hardware real.
+ */
 const VIEWPORTS = {
-  mobile: { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
-  tablet: { width: 834, height: 1112, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+  android: {
+    width: 412, height: 915, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+  },
+  iphone: {
+    width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+  },
+  tablet: {
+    width: 834, height: 1112, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
+    userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+  },
   desktop: { width: 1440, height: 900, isMobile: false, hasTouch: false },
 };
+const MODE = 'emulacao (Playwright + Chromium headless)';
 
 const results = [];
 
 function record(target, viewport, name, status, detail = null, error = null) {
-  results.push({ target, viewport, name, status, detail, error, at: new Date().toISOString() });
+  results.push({ target, viewport, mode: MODE, name, status, detail, error, at: new Date().toISOString() });
   const icon = status === 'PASS' ? '✔' : status === 'FAIL' ? '✘' : '⊘';
   console.log(`${icon} [${target}/${viewport}] ${name}${detail ? ` — ${detail}` : ''}${error ? ` — ERRO: ${error}` : ''}`);
 }
@@ -101,11 +121,101 @@ async function main() {
       return `${label} | ${last}`;
     });
 
-    await check(browser, target, 'desktop', 'Auto-refresh configurado em 60 segundos', async () => {
-      const res = await fetch(`${API}/config`);
-      const data = await res.json();
-      if (data.refresh_seconds !== 60) throw new Error(`refresh_seconds=${data.refresh_seconds}`);
-      return `refresh_seconds=${data.refresh_seconds}`;
+    await check(browser, target, 'desktop', 'Auto-refresh: la app programa 60 s y vuelve a consultar la API sola', async (page) => {
+      // Registra los intervalos que programa la app y acelera SOLO el de 60 s a
+      // 1,5 s para observar el refresco real sin esperar un minuto. El valor
+      // original (60000 ms) se verifica antes de acelerarlo.
+      await page.addInitScript(() => {
+        window.__faxinaIntervals = [];
+        const orig = window.setInterval.bind(window);
+        window.setInterval = (fn, ms, ...args) => {
+          window.__faxinaIntervals.push(ms);
+          return orig(fn, ms === 60000 ? 1500 : ms, ...args);
+        };
+      });
+      const hits = [];
+      page.on('request', (req) => {
+        if (req.url().includes('/calendar')) hits.push(req.url());
+      });
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      const intervals = await page.evaluate(() => window.__faxinaIntervals);
+      if (!intervals.includes(60000)) {
+        throw new Error(`la app no programó un intervalo de 60000 ms (programó: ${intervals.join(', ') || 'ninguno'})`);
+      }
+      const cfg = await (await fetch(`${API}/config`)).json();
+      if (cfg.refresh_seconds !== 60) throw new Error(`refresh_seconds=${cfg.refresh_seconds}`);
+      const segunda = await page.waitForRequest((req) => req.url().includes('/calendar'), { timeout: 25000 }).catch(() => null);
+      if (!segunda) throw new Error('no se produjo una segunda petición automática a /calendar');
+      await page.waitForTimeout(600);
+      const last = (await page.textContent('#ultima-atualizacao')) || '';
+      if (!/Última atualização/.test(last)) throw new Error(`marcador de actualización ausente tras el refresco: ${last}`);
+      return `intervalo programado=60000ms · refresh_seconds=${cfg.refresh_seconds} · 2ª petición automática a /calendar observada (temporizador acelerado a 1,5 s solo para la prueba) · "${last.trim()}"`;
+    });
+
+    await check(browser, target, 'desktop', 'Segunda sesión independiente y sin autenticación ve la tarea del administrador', async (page, context) => {
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      const cookies = await context.cookies();
+      const authCookies = cookies.filter((c) => /faxina|session|token|auth/i.test(c.name));
+      if (authCookies.length) throw new Error(`la sesión pública recibió cookies de autenticación: ${authCookies.map((c) => c.name).join(',')}`);
+      const stored = await page.evaluate(() => ({
+        token: sessionStorage.getItem('faxina.token'),
+        keys: Object.keys(localStorage),
+      }));
+      if (stored.token) throw new Error('hay un token de sesión guardado en el navegador público');
+      const count = await page.locator('.task-card__title', { hasText: DEMO_TITLE }).count();
+      if (count === 0) throw new Error('la tarea creada por administración no aparece en esta segunda sesión independiente');
+      return `contexto nuevo: ${cookies.length} cookie(s), 0 de autenticación, token=${stored.token ?? 'null'} · tarea visible ${count}×`;
+    });
+
+    await check(browser, target, 'desktop', 'Funcionarios/visitantes no pueden modificar datos (solo lectura)', async (page) => {
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      const controls = await page.evaluate(() => {
+        const selectors = [
+          '[data-action="create-task"]', '[data-action="edit"]', '[data-action="delete"]',
+          '#panel-tasks', '#panel-employees', '#btn-nueva-tarea', 'form.task-form', '.tabs',
+        ];
+        return selectors.filter((sel) => {
+          const node = document.querySelector(sel);
+          return Boolean(node && node.offsetParent !== null);
+        });
+      });
+      if (controls.length) throw new Error(`controles administrativos visibles en la agenda pública: ${controls.join(', ')}`);
+      const adminVisible = await page.evaluate(() => {
+        const admin = document.querySelector('#view-admin');
+        return Boolean(admin && admin.offsetParent !== null);
+      });
+      if (adminVisible) throw new Error('el panel administrativo está visible sin sesión');
+      const attempts = [];
+      const writes = [
+        ['POST', `${API}/admin/employees`, { name: '[E2E-BROWSER] Bloqueado' }],
+        ['POST', `${API}/admin/tasks`, { title: '[E2E-BROWSER] Bloqueado' }],
+        ['PATCH', `${API}/admin/tasks/1`, { title: '[E2E-BROWSER] Alterado' }],
+        ['DELETE', `${API}/admin/employees/1`, null],
+        ['POST', `${API}/admin/tasks/1/reschedule`, { date: '2030-01-01', start_time: '08:00', end_time: '09:00' }],
+      ];
+      for (const [method, url, body] of writes) {
+        const res = await page.evaluate(async ({ method, url, body }) => {
+          const r = await fetch(url, {
+            method,
+            headers: body ? { 'Content-Type': 'application/json' } : {},
+            body: body ? JSON.stringify(body) : undefined,
+            credentials: 'include',
+          });
+          return { status: r.status, text: (await r.text()).slice(0, 140) };
+        }, { method, url, body });
+        attempts.push(`${method} ${url.replace(API, '')}→${res.status}`);
+        if (![401, 404].includes(res.status)) {
+          throw new Error(`escritura anónima aceptada: ${method} ${url} → ${res.status} ${res.text}`);
+        }
+      }
+      const after = await (await fetch(`${API}/calendar?from=2000-01-01&to=2100-01-01`)).text();
+      if (after.includes('[E2E-BROWSER]')) throw new Error('el intento de escritura anónima quedó persistido en el calendario público');
+      const emp = await (await fetch(`${API}/employees`)).text();
+      if (emp.includes('[E2E-BROWSER]')) throw new Error('el intento de escritura anónima quedó persistido en funcionarios');
+      return `sin controles de edición · panel admin oculto · ${attempts.join(' · ')} · nada persistido`;
     });
 
     /* ---------------------------------------------------- tarefa do admin */
@@ -348,8 +458,9 @@ async function main() {
       return `status=${res.status}`;
     });
 
-    /* -------------------------------------------------------- responsivo */
-    await check(browser, target, 'mobile', 'Layout mobile: sem overflow horizontal e botões com alvo tátil >= 44px', async (page) => {
+    /* ------------------------------- responsivo: Android e iPhone (emulación) */
+    for (const device of ['android', 'iphone']) {
+    await check(browser, target, device, `Layout ${device}: sem overflow horizontal e botões com alvo tátil >= 40px`, async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
       const metrics = await page.evaluate(() => {
@@ -365,11 +476,11 @@ async function main() {
       if (metrics.overflow > 2) throw new Error(`overflow horizontal de ${metrics.overflow}px`);
       const small = metrics.sizes.filter((s) => s.height < 40);
       if (small.length) throw new Error(`alvos táteis pequenos: ${JSON.stringify(small)}`);
-      await shot(page, `${target.key}-mobile-day.png`);
-      return `largura=${metrics.width}px overflow=${metrics.overflow}px alturas=${metrics.sizes.map((s) => s.height).join('/')}`;
+      await shot(page, `${target.key}-${device}-day.png`);
+      return `${device}: largura=${metrics.width}px overflow=${metrics.overflow}px alturas=${metrics.sizes.map((s) => s.height).join('/')}`;
     });
 
-    await check(browser, target, 'mobile', 'Grade mensal utilizável em tela pequena', async (page) => {
+    await check(browser, target, device, `Grade mensal utilizável em tela pequena (${device})`, async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
       await page.locator('.seg__btn[data-view="month"]').click();
@@ -385,11 +496,11 @@ async function main() {
       });
       if (info.columns !== 7) throw new Error(`colunas da grade: ${info.columns}`);
       if (info.overflow > 2) throw new Error(`overflow horizontal: ${info.overflow}px`);
-      await shot(page, `${target.key}-mobile-month.png`);
-      return `7 colunas, célula de ${info.cellWidth}px, overflow=${info.overflow}px`;
+      await shot(page, `${target.key}-${device}-month.png`);
+      return `${device}: 7 colunas, célula de ${info.cellWidth}px, overflow=${info.overflow}px`;
     });
 
-    await check(browser, target, 'mobile', 'Vista semanal empilha os dias no mobile e usa 7 colunas no tablet', async (page) => {
+    await check(browser, target, device, `Vista semanal empilha os dias em ${device} e usa 7 colunas em tela larga`, async (page) => {
       await gotoApp(page, target.base);
       await waitForConnected(page);
       await page.locator('.seg__btn[data-view="week"]').click();
@@ -400,9 +511,10 @@ async function main() {
       const desktopCols = await page.evaluate(() => globalThis.getComputedStyle(document.querySelector('.week')).gridTemplateColumns.split(' ').length);
       if (desktopCols !== 7) throw new Error(`colunas em tela larga: ${desktopCols}`);
       if (mobileCols !== 1) throw new Error(`colunas no mobile: ${mobileCols} (esperado 1, empilhado)`);
-      await shot(page, `${target.key}-tablet-week.png`);
-      return `mobile=${mobileCols} coluna(s), tablet/desktop=${desktopCols} colunas`;
+      await shot(page, `${target.key}-${device}-week.png`);
+      return `${device}=${mobileCols} coluna(s) empilhada(s), tela larga (1024px)=${desktopCols} colunas`;
     });
+    }
 
     await check(browser, target, 'tablet', 'Tablet: painel público e filtros acessíveis', async (page) => {
       await gotoApp(page, target.base);
