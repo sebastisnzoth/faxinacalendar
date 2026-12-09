@@ -681,8 +681,12 @@ async function main() {
       const active = await page.locator('#chips-funcionarios .chip.is-active').count();
       if (active !== 1) throw new Error(`chips ativos após o clique: ${active}, esperado 1`);
       await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip.is-active').first().click());
-      const inactive = await page.locator('#chips-funcionarios .chip.is-active').count();
-      if (inactive !== 0) throw new Error(`clicar de novo não limpou o filtro: ${inactive} chip(s) ativos`);
+      // V1.1: limpar o filtro NÃO deixa zero chips ativos — ativa-se o chip «Todos»
+      // (data-employee=""); o que tem de desaparecer é qualquer funcionário ativo.
+      const empActive = await page.locator('#chips-funcionarios .chip.is-active:not([data-employee=""])').count();
+      if (empActive !== 0) throw new Error(`clicar de novo não limpou o filtro: ${empActive} chip(s) de funcionário ativos`);
+      const todosActive = await page.locator('#chips-funcionarios .chip.is-active[data-employee=""]').count();
+      if (todosActive !== 1) throw new Error(`ao limpar o filtro o chip «Todos» deve ficar ativo (encontrados: ${todosActive})`);
       return `${painted.length} chip(s) com a cor exacta da API (${painted.map((c) => c.color).join(', ')}) · o filtro ativa-se e limpa-se recarregando a agenda`;
     });
 

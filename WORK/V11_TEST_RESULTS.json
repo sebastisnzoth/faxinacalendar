@@ -629,7 +629,7 @@
       "where": "tests/e2e/browser.mjs (suite V1.0 de 64 checks contra producción)",
       "defect": "Cinco premisas quedaron desfasadas con la interfaz V1.1 y sólo se ejecutan cuando producción sirve V1.1 (por eso el run de PR, con la puerta de versión, las omitió y el push a main las corrió): (1) el contador del día dice «serviço(s)» y no «tarefa(s)»; (2) el estado vacío del día dice «Nenhum serviço nesta data.»; (3) el aviso de sin responsables es [data-unassigned] «⚠️ Sem responsável», no [data-pending=responsaveis]; (4) el chip «Todos» no tiene .chip__dot y getComputedStyle(null) rompía; (5) el modal público explica la protección como «🔒 Serviço fixo: a data deste cliente não muda.».",
       "fix": "Premisas actualizadas a la wording/marcas V1.1 sin relajar nada: el contador sigue exigiendo el número exacto, la tarjeta sigue exigiendo el aviso de sin responsables y el modal sigue exigiendo anunciar la fecha protegida.",
-      "verified": "PENDIENTE de la ejecución de CI del PR de corrección"
+      "verified": "Run 48434524178: 31/32 tras el primer parche; la premisa (6) se corrige en el commit siguiente."
     }
   ]
 }

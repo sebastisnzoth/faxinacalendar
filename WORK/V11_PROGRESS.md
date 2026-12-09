@@ -414,3 +414,9 @@ defectos reales, corregidos aquí sin relajar ninguna aserción:
 Pipeline local con las correcciones: servidor **105/105**, DOM **18/18**, superficie
 **12 PASS + 1 omitido (TLS)**. La verificación en Chromium real y contra producción la
 aportan los runs de CI del PR de corrección.
+
+El primer PR de corrección (run 48434524178) dejó la suite de producción en **31/32**:
+sólo quedaba una premisa caduca más, la (6): al limpiar el filtro de funcionarios el chip
+activo pasa a ser «Todos» —V1.0 no tenía ese chip y la aserción esperaba cero chips
+activos—. Ahora se exige exactamente la semántica V1.1: ningún chip de funcionario activo
+y el chip «Todos» activo. `local-e2e` del mismo PR: **success** (check 18 estable).
