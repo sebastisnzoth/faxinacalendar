@@ -11,7 +11,7 @@ on:
       suites:
         description: 'Suítes (separadas por vírgula)'
         required: false
-        default: 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s5_cleanup'
+        default: 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s6_clients,s6_availability,s6_protected,s5_cleanup'
   pull_request:
   push:
     branches: [main]
@@ -46,7 +46,7 @@ jobs:
         run: |
           SUITES="${{ github.event.inputs.suites }}"
           if [ -z "$SUITES" ]; then
-            SUITES="s1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s5_cleanup"
+            SUITES="s1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s6_clients,s6_availability,s6_protected,s5_cleanup"
           fi
           node tests/e2e/api-suites.mjs --suites "$SUITES"
 

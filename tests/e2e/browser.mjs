@@ -183,7 +183,8 @@ async function main() {
       const controls = await page.evaluate(() => {
         const selectors = [
           '[data-action="create-task"]', '[data-action="edit"]', '[data-action="delete"]',
-          '#panel-tasks', '#panel-employees', '#btn-nueva-tarea', 'form.task-form', '.tabs',
+          '#panel-tasks', '#panel-employees', '#panel-clients', '#panel-requests', '#panel-availability',
+          '#btn-nueva-tarea', 'form.task-form', '.tabs',
         ];
         return selectors.filter((sel) => {
           const node = document.querySelector(sel);
@@ -429,10 +430,16 @@ async function main() {
       // Usuario inexistente: no consume los intentos de bloqueo de la cuenta del dueño.
       await page.fill('#login-usuario', 'e2e-usuario-inexistente');
       await page.fill('#login-senha', 'senha-incorreta-e2e');
-      await page.locator('#view-login form button[type="submit"]').click();
-      await page.waitForSelector('#view-login .alert--error:not([hidden])', { timeout: 20000, state: 'visible' });
-      const message = await page.textContent('#view-login .alert--error:not([hidden])');
-      if (!/incorretos|bloqueada|inválida/i.test(message)) throw new Error(`mensagem inesperada: ${message}`);
+      // #btn-admin abre o formulário como MODAL (#modal-root), não como #view-login:
+      // por isso o seletor de erro é escopado ao contêiner onde o form realmente vive.
+      const container = (await page.locator('#modal-root form:has(#login-usuario)').count()) > 0
+        ? '#modal-root'
+        : '#view-login';
+      await page.locator(`${container} form button[type="submit"]`).click();
+      const errorSelector = `${container} .alert--error:not([hidden])`;
+      await page.waitForSelector(errorSelector, { timeout: 20000, state: 'visible' });
+      const message = await page.textContent(errorSelector);
+      if (!/incorretos|bloqueada|inválida|ativada|credenciais/i.test(message)) throw new Error(`mensagem inesperada: ${message}`);
       const token = await page.evaluate(() => globalThis.sessionStorage.getItem('faxina.token'));
       if (token) throw new Error('sessão criada com credenciais inválidas');
       const adminVisible = await page.locator('#view-admin').isVisible();
@@ -466,6 +473,122 @@ async function main() {
       const body = await res.text();
       if (/FXN-/.test(body)) throw new Error('token real vazado na resposta');
       return `status=${res.status}`;
+    });
+
+    /* ------------------- adaptación 003: linguagem visual e disponibilidade */
+
+    await check(browser, target, 'desktop', 'Legenda pública explica as 7 cores e o cadeado combinados', async (page) => {
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      const items = await page.evaluate(() => [...document.querySelectorAll('#legenda .legend__item')].map((node) => ({
+        key: node.dataset.legend || '',
+        text: node.textContent.replace(/\s+/g, ' ').trim(),
+      })));
+      const expected = ['disponivel', 'fixo', 'extra', 'pendente', 'conflito', 'protegido', 'desconhecida'];
+      const missing = expected.filter((key) => !items.some((i) => i.key === key));
+      if (missing.length) throw new Error(`itens de legenda ausentes: ${missing.join(', ')} · presentes: ${items.map((i) => i.key).join(',')}`);
+      const api = await (await fetch(`${API}/legend`)).json();
+      for (const color of ['verde', 'azul', 'laranja', 'amarelo', 'vermelho', 'cinza', 'cadeado']) {
+        if (!api.legend?.[color]) throw new Error(`a API não devolve a cor ${color}`);
+      }
+      const styles = await page.evaluate(() => [...document.querySelectorAll('#legenda .legend__swatch')]
+        .map((node) => globalThis.getComputedStyle(node).backgroundColor));
+      if (new Set(styles).size < 6) throw new Error(`as amostras não têm cores distintas: ${styles.join(' | ')}`);
+      await shot(page, `${target.key}-desktop-legenda.png`);
+      return `${items.length} itens · cores distintas=${new Set(styles).size} · API devolve as 7`;
+    });
+
+    await check(browser, target, 'desktop', 'Vista Disponibilidade: espaço sem jornada NÃO aparece como livre', async (page) => {
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      const button = page.locator('.seg__btn[data-view="availability"]');
+      if (await button.count() === 0) throw new Error('o seletor de período não oferece a vista Disponibilidade');
+      await button.click();
+      await page.waitForSelector('.avail__row', { timeout: 20000 });
+      const info = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.avail__row')];
+        const cells = [...document.querySelectorAll('.avail__cell')];
+        const statuses = {};
+        for (const cell of cells) statuses[cell.dataset.status] = (statuses[cell.dataset.status] || 0) + 1;
+        const unknownRows = rows.filter((row) => row.dataset.hoursKnown === 'false');
+        return {
+          rows: rows.length,
+          cells: cells.length,
+          statuses,
+          unknownRows: unknownRows.length,
+          freeInUnknown: unknownRows.flatMap((row) => [...row.querySelectorAll('.avail__cell')])
+            .filter((cell) => cell.dataset.status === 'livre').length,
+        };
+      });
+      if (info.rows === 0) throw new Error('nenhum funcionário na grade de disponibilidade');
+      if (info.cells !== info.rows * 7) throw new Error(`esperadas ${info.rows * 7} células semanais, obtidas ${info.cells}`);
+      if (info.freeInUnknown > 0) throw new Error('violação da regra do cliente: dia sem jornada informado como livre');
+      const grid = await (await fetch(`${API}/availability?from=2026-12-14&to=2026-12-20`)).json();
+      const wrong = (grid.employees || []).filter((entry) => !entry.hours_known
+        && entry.days.some((day) => day.status === 'livre' || day.free_minutes > 0));
+      if (wrong.length) throw new Error(`a API oferece espaço livre sem jornada: ${wrong.map((w) => w.employee.name).join(', ')}`);
+      if (!grid.legend?.cinza) throw new Error('a legenda da disponibilidade não explica o cinza');
+      await shot(page, `${target.key}-desktop-disponibilidade.png`);
+      return `${info.rows} funcionários · ${info.cells} células · status=${JSON.stringify(info.statuses)} · livres-sem-jornada=${info.freeInUnknown}`;
+    });
+
+    await check(browser, target, 'desktop', 'Serviços fixos, extras e datas protegidas são diferenciados; nomes de clientes não vazam', async (page) => {
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      await page.locator('.seg__btn[data-view="month"]').click();
+      await page.waitForSelector('.month__grid', { timeout: 20000 });
+      const month = await page.evaluate(() => ({
+        fixed: document.querySelectorAll('.month__chip--fixo').length,
+        extra: document.querySelectorAll('.month__chip--extra').length,
+        protected: document.querySelectorAll('.month__chip--protected').length,
+        text: document.querySelector('#view-publico').textContent,
+      }));
+      // Dezembro/2026 contém os compromissos reais (14 a 19) e os registros de demonstração.
+      if (month.fixed === 0) throw new Error('nenhum serviço fixo diferenciado na grade mensal');
+      if (month.protected === 0) throw new Error('nenhuma data protegida destacada na grade mensal');
+      const privateNames = ['Vanderlei', 'Valquíria', 'Luana', 'Beth Lehr', 'Nathalia'];
+      const leaked = privateNames.filter((name) => month.text.includes(name));
+      if (leaked.length) throw new Error(`nomes de clientes expostos na agenda pública: ${leaked.join(', ')}`);
+      if (!/Serviço fixo/.test(month.text)) throw new Error('a etiqueta genérica "Serviço fixo" não aparece no lugar do título privado');
+
+      // Semana de 14 a 19/12/2026: cartões com cadeado e "Horário a confirmar".
+      await page.locator('.seg__btn[data-view="week"]').click();
+      await page.waitForSelector('.week__day', { timeout: 20000 });
+      await page.locator('#btn-seguinte').click();
+      await page.waitForSelector('.week__day', { timeout: 20000 });
+      const week = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll('.task-card')];
+        return {
+          total: cards.length,
+          fixed: cards.filter((c) => c.dataset.kind === 'fixo').length,
+          protected: cards.filter((c) => c.dataset.protected === 'true').length,
+          timePending: cards.filter((c) => c.dataset.timeConfirmed === 'false').length,
+          lockGlyphs: cards.filter((c) => c.textContent.includes('🔒')).length,
+          confirmText: cards.filter((c) => /confirmar/i.test(c.textContent)).length,
+          badges: document.querySelectorAll('.task-card .badge').length,
+          text: document.querySelector('#view-publico').textContent,
+        };
+      });
+      if (week.fixed === 0) throw new Error('a semana dos compromissos fixos não mostra cartões azuis (data-kind=fixo)');
+      if (week.protected === 0) throw new Error('nenhum cartão marcado como data protegida');
+      if (week.timePending === 0) throw new Error('os serviços sem horário informado não estão marcados como horário a confirmar');
+      if (week.lockGlyphs === 0) throw new Error('o cadeado não aparece nos serviços protegidos');
+      if (week.confirmText === 0) throw new Error('o rótulo "a confirmar" não aparece');
+      if (week.badges < week.total) throw new Error('há cartões sem insígnia de tipo de serviço');
+      const weekLeak = privateNames.filter((name) => week.text.includes(name));
+      if (weekLeak.length) throw new Error(`nomes de clientes expostos na vista semanal: ${weekLeak.join(', ')}`);
+      const fixedColor = await page.evaluate(() => {
+        const card = document.querySelector('.task-card--fixo');
+        return card ? globalThis.getComputedStyle(card).borderLeftColor : null;
+      });
+      const extraColor = await page.evaluate(() => {
+        const card = document.querySelector('.task-card--extra, .mini-task--extra');
+        return card ? globalThis.getComputedStyle(card).borderLeftColor : null;
+      });
+      if (!fixedColor) throw new Error('não há cartão de serviço fixo para comparar a cor');
+      if (fixedColor === extraColor) throw new Error('serviço fixo e extra usam a mesma cor de destaque');
+      await shot(page, `${target.key}-desktop-servicos.png`);
+      return `mês: fixos=${month.fixed} protegidos=${month.protected} · semana: cartões=${week.total} fixos=${week.fixed} protegidos=${week.protected} horário-a-confirmar=${week.timePending} 🔒=${week.lockGlyphs} · fixo=${fixedColor} extra=${extraColor || 'n/d'}`;
     });
 
     /* ------------------------------- responsivo: Android e iPhone (emulación) */
