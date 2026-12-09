@@ -5,6 +5,11 @@
   "scripts": {
     "start": "node server.js",
     "bundle:migrations": "node scripts/bundle-migrations.js",
+    "migrate": "node scripts/maintenance-cli.js migrate",
+    "migrate:status": "node scripts/maintenance-cli.js status",
+    "db:audit": "node scripts/maintenance-cli.js audit",
+    "selftest": "node scripts/maintenance-cli.js selftest all",
+    "cleanup:test-data": "node scripts/maintenance-cli.js cleanup --demo",
     "e2e:api": "node tests/e2e/api-suites.mjs",
     "e2e:browser": "node tests/e2e/browser.mjs"
   },

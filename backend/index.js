@@ -5,17 +5,14 @@ const repo = require('../lib/repo');
 const services = require('../lib/services');
 const auth = require('../lib/auth');
 const validate = require('../lib/validate');
-const migrate = require('../lib/migrate');
-const selftest = require('../lib/selftest');
 const { HttpError, applyCors, readBody, sendJson, clientIp } = require('../lib/http');
-const { safeEqual } = require('../lib/security');
 
 const APP_VERSION = '1.0.0';
 
 /* ------------------------------------------------------------- utilidades */
 
 function routeOf(pathname) {
-  return pathname.replace(/^\/(api|srv)\//, '/');
+  return pathname.replace(/^\/api\//, '/');
 }
 
 function segments(route) {
@@ -35,14 +32,6 @@ function respond(req, res, url, status, payload) {
     return;
   }
   sendJson(res, status, payload);
-}
-
-function requireMaintenance(req, url) {
-  const key = req.headers['x-maintenance-key'] || url.searchParams.get('key');
-  if (!config.maintenanceSecret) throw new HttpError(500, 'MAINTENANCE_SECRET não configurado.');
-  if (!key || !safeEqual(String(key), config.maintenanceSecret)) {
-    throw new HttpError(403, 'Acesso negado.');
-  }
 }
 
 /* ------------------------------------------------------------------ rotas */
@@ -500,100 +489,6 @@ async function handle(req, res, url) {
     await auth.requireAdmin(req);
     const limit = Number(query.get('limit') || 50);
     return respond(req, res, url, 200, { audit: await repo.listAudit({ limit }) });
-  }
-
-  /* ------------------------------------------------------ manutenção */
-
-  if (parts[0] === 'maintenance') {
-    requireMaintenance(req, url);
-    const action = parts[1];
-
-    if (action === 'status' && method === 'GET') {
-      return respond(req, res, url, 200, await migrate.status());
-    }
-
-    /* TEMPORAL (retirar antes de publicar): devuelve el error real —nombre, mensaje
-     * y stack— de una operación de escritura. Sirve para diagnosticar un 500 cuyo
-     * stack sólo queda en los logs del proveedor, que no son accesibles. Protegido
-     * por MAINTENANCE_SECRET y limita el stack a las rutas del proyecto. */
-    if (action === 'diagnose' && (method === 'POST' || method === 'GET')) {
-      const body = method === 'POST' ? await readBody(req) : {};
-      const target = String(body.target || query.get('target') || 'updateTask');
-      const id = Number(body.id || query.get('id') || 0);
-      const payload = body.payload || {};
-      const options = body.options || {};
-      const started = Date.now();
-      try {
-        const result = await repo[target](id, payload, options);
-        return respond(req, res, url, 200, { ok: true, target, id, ms: Date.now() - started, result_type: typeof result });
-      } catch (err) {
-        const stack = String(err && err.stack ? err.stack : err)
-          .split('\n')
-          .filter((line) => /faxina|lib\/|backend\/|Error|at /.test(line))
-          .slice(0, 14)
-          .map((line) => line.replace(/\/var\/task\/[^\s)]*/g, (m) => m.split('/').slice(-2).join('/')));
-        return respond(req, res, url, 200, {
-          ok: false,
-          target,
-          id,
-          ms: Date.now() - started,
-          error_name: err && err.name,
-          error_message: err && err.message,
-          error_code: err && (err.code || null),
-          is_http_error: Boolean(err && err.status),
-          status: err && err.status ? err.status : null,
-          stack,
-        });
-      }
-    }
-
-    if (action === 'migrate' && (method === 'POST' || method === 'GET')) {
-      return respond(req, res, url, 200, await migrate.run());
-    }
-
-    if (action === 'audit-db' && method === 'GET') {
-      return respond(req, res, url, 200, await migrate.audit());
-    }
-
-    if (action === 'e2e-token' && (method === 'POST' || method === 'GET')) {
-      const ttlMinutes = Math.min(Math.max(Number(query.get('ttl_minutes') || 15), 1), 60);
-      const token = await migrate.issueEphemeralToken({ ttlMinutes, note: query.get('note') || 'e2e' });
-      return respond(req, res, url, 200, token);
-    }
-
-    if (action === 'reset-bootstrap' && (method === 'POST' || method === 'GET')) {
-      return respond(req, res, url, 200, await migrate.resetBootstrap({ confirm: query.get('confirm') }));
-    }
-
-    if (action === 'purge-sessions' && (method === 'POST' || method === 'GET')) {
-      return respond(req, res, url, 200, { purged: await repo.purgeExpiredSessions() });
-    }
-
-    if (action === 'selftest' && (method === 'POST' || method === 'GET')) {
-      const suite = query.get('suite') || 's1_public';
-      const base = `https://${req.headers.host || 'faxinacalendar-backend.vercel.app'}`;
-      return respond(req, res, url, 200, await selftest.run(suite, base));
-    }
-
-    if (action === 'selftest-suites' && method === 'GET') {
-      return respond(req, res, url, 200, { suites: selftest.SUITES });
-    }
-
-    if (action === 'seed-real-data' && (method === 'POST' || method === 'GET')) {
-      // Dados reais do cliente: idempotente e SEM remoção (nunca se apaga informação do cliente).
-      return respond(req, res, url, 200, await selftest.seedRealData());
-    }
-
-    if (action === 'seed-demo' && (method === 'POST' || method === 'GET')) {
-      const remove = query.get('remove') === '1' || query.get('remove') === 'true';
-      return respond(req, res, url, 200, await selftest.seedDemo({ remove }));
-    }
-
-    if (action === 'cleanup-test-data' && (method === 'POST' || method === 'GET')) {
-      return respond(req, res, url, 200, await selftest.cleanupTestData({ includeDemo: true }));
-    }
-
-    throw new HttpError(404, 'Ação de manutenção desconhecida.');
   }
 
   if (route === '/' && method === 'GET') {

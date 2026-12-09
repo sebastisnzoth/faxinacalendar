@@ -1,11 +1,18 @@
-// Executa as suítes E2E de servidor (casos reais contra Neon + API HTTPS)
-// expostas pelo endpoint de manutenção. A chave vem do ambiente, nunca do
-// repositório: FAXINA_MAINTENANCE_KEY.
+// Executa as suítes E2E de servidor EM PROCESSO: casos reais contra a API HTTPS
+// pública e contra o Neon. Substitui o antigo endpoint /srv/maintenance/selftest,
+// retirado de produção antes do release (a superfície exposta é só /api/*).
 //
-// Uso: node tests/e2e/api-suites.mjs [--base https://.../srv] [--suites s1_public,s2_auth,...]
+// Requer DATABASE_URL no ambiente —no GitHub Actions, o segredo FAXINA_DATABASE_URL.
+// Sem ela o runner reporta BLOCKED: nada se executa, nada se simula, nada se inventa.
+//
+// Uso:
+//   node tests/e2e/api-suites.mjs [--base https://...] [--suites s1_public,s2_auth_a,…]
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const args = process.argv.slice(2);
 function argValue(flag, fallback) {
@@ -13,23 +20,44 @@ function argValue(flag, fallback) {
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
 }
 
-const BASE = argValue('--base', 'https://faxinacalendar-backend.vercel.app/srv');
-const SUITES = argValue('--suites', 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s6_clients,s6_availability,s6_protected,s5_cleanup').split(',').map((s) => s.trim()).filter(Boolean);
-const KEY = process.env.FAXINA_MAINTENANCE_KEY || '';
+const ALL_SUITES = [
+  's1_public', 's2_auth_a', 's2_auth_b', 's3_crud_a', 's3_crud_b', 's3_crud_c',
+  's3_crud_d', 's4_security', 's4_security_b', 's6_clients', 's6_availability',
+  's6_protected', 's5_cleanup',
+];
+const BASE = argValue('--base', 'https://faxinacalendar-backend.vercel.app');
+const SUITES = argValue('--suites', ALL_SUITES.join(','))
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+// s5_cleanup faz a varredura global: sempre por último, aconteça o que acontecer.
+SUITES.sort((a, b) => (a === 's5_cleanup' ? 1 : 0) - (b === 's5_cleanup' ? 1 : 0));
+
 const ARTIFACTS = path.resolve('tests/e2e/artifacts');
 fs.mkdirSync(ARTIFACTS, { recursive: true });
 
-if (!KEY) {
+const DATABASE_URL = process.env.DATABASE_URL || process.env.FAXINA_DATABASE_URL || '';
+
+if (!DATABASE_URL) {
   const report = {
     status: 'BLOCKED',
-    reason: 'FAXINA_MAINTENANCE_KEY ausente no ambiente. As suítes de servidor exigem a chave de manutenção; nada foi executado nem simulado.',
+    reason:
+      'DATABASE_URL ausente no ambiente. As suítes de servidor lêem e escrevem no Neon '
+      + 'para verificar persistência, RLS e auditoria; sem a cadeia de conexão nada foi '
+      + 'executado nem simulado. Defina o segredo FAXINA_DATABASE_URL no repositório.',
     suites_requested: SUITES,
+    base: BASE,
     finished_at: new Date().toISOString(),
   };
   fs.writeFileSync(path.join(ARTIFACTS, 'api-report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   process.exit(0);
 }
+
+// lib/config lê o ambiente no require: asignar antes de carregar o módulo.
+process.env.DATABASE_URL = DATABASE_URL;
+const selftest = require('../../lib/selftest.js');
 
 const all = [];
 const summaries = [];
@@ -38,34 +66,14 @@ for (const suite of SUITES) {
   console.log(`\n▶ Executando ${suite} …`);
   const started = Date.now();
   let payload = null;
-
-  // O servidor serializa as corridas com um advisory lock: se outra estiver em
-  // curso, responde BLOCKED e nada é executado. Reintentamos em vez de falhar.
-  for (let attempt = 1; attempt <= 4 && !payload; attempt += 1) {
-    const url = `${BASE}/maintenance/selftest?key=${encodeURIComponent(KEY)}&suite=${encodeURIComponent(suite)}&fmt=html&v=${Date.now()}-${attempt}`;
-    try {
-      const res = await fetch(url);
-      const text = await res.text();
-      const match = text.match(/<pre>([\s\S]*)<\/pre>/);
-      const jsonText = match
-        ? match[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-        : text;
-      const parsed = JSON.parse(jsonText);
-      if (parsed?.summary?.skipped === 'lock-ocupado') {
-        console.log(` ⊘ ${suite}: outra corrida em curso (tentativa ${attempt}); aguardando 12s …`);
-        await new Promise((r) => setTimeout(r, 12000));
-        continue;
-      }
-      payload = parsed;
-    } catch (err) {
-      console.log(` ⚠ ${suite}: tentativa ${attempt} falhou (${err.message}); aguardando 8s …`);
-      await new Promise((r) => setTimeout(r, 8000));
-    }
+  try {
+    payload = await selftest.run(suite, BASE);
+  } catch (err) {
+    console.log(` ✘ ${suite}: ${err && err.message ? err.message : err}`);
   }
 
   if (!payload) {
-    summaries.push({ suite, status: 'BLOCKED', error: 'Sem resposta do servidor após 4 tentativas.', duration_ms: Date.now() - started });
-    console.log(`⊘ ${suite} BLOCKED: sem resposta após 4 tentativas`);
+    summaries.push({ suite, status: 'BLOCKED', error: 'A suíte não devolveu resultados.', duration_ms: Date.now() - started });
     continue;
   }
 

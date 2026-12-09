@@ -33,9 +33,11 @@ Reglas operativas:
   intentar `ADD GENERATED` de nuevo falla con SQLSTATE `55000`.
 * Tras editar cualquier `.sql` es **obligatorio** ejecutar `npm run bundle:migrations`,
   que regenera `lib/migrations.generated.js` (archivo versionado). El checksum se valida
-  en runtime; una discrepancia aparece en `GET /srv/maintenance/status`.
-* Las migraciones se aplican con `POST /srv/maintenance/migrate?key=…` (o en local con el
-  mismo handler). Devuelven `{ ok, applied[], errors[], fatal, tables, counts }`.
+  en runtime; una discrepancia aparece en `npm run migrate:status`.
+* Las migraciones se aplican en local con `npm run migrate` (`scripts/maintenance-cli.js`,
+  que exige `DATABASE_URL` en el entorno). Devuelven `{ ok, applied[], errors[], fatal,
+  tables, counts }`. El endpoint HTTP temporal `/srv/maintenance/migrate` se retiró antes
+  del release.
 
 ---
 
@@ -500,8 +502,8 @@ LEFT JOIN public.employee_availability av ON av.employee_id = e.id AND av.active
 WHERE e.active GROUP BY e.id, e.name ORDER BY e.name;
 ```
 
-Equivalente operativo sin SQL: `GET /srv/maintenance/status?key=…` y
-`GET /srv/maintenance/audit-db?key=…`.
+Equivalente operativo sin SQL: `npm run migrate:status` y `npm run db:audit`
+(`scripts/maintenance-cli.js`, con `DATABASE_URL` en el entorno del operador).
 
 ---
 

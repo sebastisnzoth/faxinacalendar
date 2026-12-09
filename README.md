@@ -81,10 +81,15 @@ npm start                 # http://localhost:3000 (frontend + API na mesma orige
 
 As migrações são SQL versionado em `migrations/` e são aplicadas pelo runner `lib/migrate.js`, que registra versão e checksum em `public.schema_migrations`.
 
+As operações de manutenção são locais, nunca por HTTP: o bloco temporário
+`/srv/maintenance/*` foi retirado antes do release (a única superfície exposta é `/api/*`).
+
 ```bash
-# produção (endpoint de manutenção, protegido por MAINTENANCE_SECRET)
-GET https://faxinacalendar-backend.vercel.app/srv/maintenance/status?key=...
-POST https://faxinacalendar-backend.vercel.app/srv/maintenance/migrate?key=...
+export DATABASE_URL=postgres://...   # só no ambiente do operador
+npm run migrate:status               # versões, checksums e pendências
+npm run migrate                      # aplica as migrações pendentes (idempotente)
+npm run db:audit                     # tabelas, colunas, RLS, políticas e grants
+npm run selftest                     # as 13 suítes E2E contra a API pública
 ```
 
 Após alterar qualquer `.sql`:

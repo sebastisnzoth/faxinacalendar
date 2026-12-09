@@ -34,8 +34,8 @@ Está pensado para agentes de IA y para humanos que retomen el proyecto.
 2. **Nada de SQLite.** PostgreSQL/Neon es la única fuente de verdad. No reintroducir
    `better-sqlite3`, archivos `*.db`, ni código de persistencia local.
 3. **Ningún secreto en el repositorio ni en el frontend estático.** `DATABASE_URL`,
-   `SESSION_PEPPER`, `MAINTENANCE_SECRET` y `ADMIN_BOOTSTRAP_TOKEN` viven solo en
-   Vercel. GitHub Pages sirve únicamente HTML/CSS/JS sin credenciales.
+   `SESSION_PEPPER` y `ADMIN_BOOTSTRAP_TOKEN` viven solo en Vercel. GitHub Pages sirve
+   únicamente HTML/CSS/JS sin credenciales.
 4. **Autenticación real, nunca simulada.** No hay "login de mentira" en el cliente:
    toda verificación ocurre en el backend contra `admin_users` (scrypt) y `sessions`.
 5. **Escritura anónima prohibida.** Las rutas `/api/admin/**` y `/api/auth/**`
@@ -73,18 +73,32 @@ FAXINA_MAINTENANCE_KEY=... npm run e2e:api   # suítes de servidor por HTTPS
 
 `lib/migrations.generated.js` es el bundle que viaja con el despliegue. Se regenera con
 `npm run bundle:migrations` y su checksum se valida en runtime: si editas un `.sql` y no
-regeneras el bundle, `GET /srv/maintenance/status` reportará `checksum_match: false`.
+regeneras el bundle, `npm run migrate:status` reportará `checksum_match: false`.
 
 Las migraciones deben ser **idempotentes**: Neon ya tenía tablas con columnas `IDENTITY`
 previas, por lo que `001_core_schema.sql` usa bloques `DO $do$ … IF NOT EXISTS …` antes
 de alterar columnas.
 
-### Endpoints de mantenimiento
+### Mantenimiento: CLI local, nunca HTTP
 
-`/srv/maintenance/*` exige `?key=<MAINTENANCE_SECRET>` o la cabecera `x-maintenance-key`.
-Son herramientas de operación/auditoría y **no forman parte del producto**: antes de un
-release público deben retirarse o quedar permanentemente deshabilitados, y el secreto
-temporal debe revocarse. Ver `DEPLOYMENT.md` §7.
+Durante la recuperación del proyecto existió un bloque temporal `/srv/maintenance/*`
+(migraciones, auditoría, siembras, selftest y una ruta de diagnóstico que devolvía el
+stack real de un error). **Se retiró antes del release**, junto con `/debug/boot` de
+`server.js` y el secreto `MAINTENANCE_SECRET` de Vercel: la única superficie expuesta es
+`/api/*`, y la suíte `s4_security_b` verifica que todas esas rutas devuelvan `404`.
+
+Las mismas operaciones quedan en `scripts/maintenance-cli.js`, que ejecuta el operador
+desde su máquina con `DATABASE_URL` en el entorno:
+
+```bash
+npm run migrate          # aplica migraciones pendientes (idempotente)
+npm run migrate:status   # versiones, checksums y pendientes
+npm run db:audit         # tablas, columnas, RLS, políticas y grants
+npm run selftest         # las 13 suítes E2E contra la API pública
+npm run cleanup:test-data  # retira registros [E2E]-/[DEMO]- (nunca datos reales)
+```
+
+Regla: ninguna herramienta de operación vuelve a exponerse por HTTP en producción.
 
 ## 6. Convenciones de código
 
@@ -101,11 +115,14 @@ temporal debe revocarse. Ver `DEPLOYMENT.md` §7.
 ## 7. Verificación mínima antes de declarar "listo"
 
 1. `GET /api/health` → 200 con `database_configured: true` y `missing_env: []`.
-2. `GET /srv/maintenance/status` → migraciones aplicadas y checksums coincidentes.
-3. Suítes `s1_public`, `s2_auth_a`, `s2_auth_b`, `s3_crud_a`, `s3_crud_b`,
-   `s4_security`, `s5_cleanup` en PASS.
+2. `npm run migrate:status` → migraciones aplicadas y checksums coincidentes.
+3. Las 13 suítes en PASS (`npm run selftest`): `s1_public`, `s2_auth_a`, `s2_auth_b`,
+   `s3_crud_a`…`s3_crud_d`, `s4_security`, `s4_security_b`, `s6_clients`,
+   `s6_availability`, `s6_protected` y, siempre al final, `s5_cleanup`.
 4. Escritura como admin → lectura anónima en `/api/calendar` (multi-dispositivo).
-5. Sin datos de prueba residuales (`[E2E]`, `[DEMO]`, `e2e_admin_temp`, sesiones `e2e:%`).
+5. Sin datos de prueba residuales (`[E2E]`, `[DEMO]`, cuentas `e2e_admin_*`, sesiones
+   `e2e:%`) y con los datos reales intactos: 4 funcionarios, 7 clientes, 6 serviços
+   protegidos de 14 a 19/12/2026 y sus 9 vínculos.
 6. `GET /api/admin/status` → `activated: false` y `bootstrap_available: true` hasta que
    el propietario active su cuenta.
 

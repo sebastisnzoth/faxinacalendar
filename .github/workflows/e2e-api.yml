@@ -1,17 +1,21 @@
 name: E2E API (Neon)
 
-# Suítes E2E de servidor: casos reais executados pela própria API desplegada
-# contra o Neon (autenticação, CRUD, conflitos, RLS, injeção, limpeza).
-# Requer o segredo FAXINA_MAINTENANCE_KEY. Sem ele o job reporta BLOCKED
-# (nunca resultados inventados).
+# Suítes E2E de servidor ejecutadas EN PROCESO por el runner (tests/e2e/api-suites.mjs):
+# casos reales contra la API HTTPS pública y contra Neon (autenticación, CRUD,
+# conflictos, RLS, vistas del Data API, inyección, limpieza).
+#
+# Desde el release no existe ningún endpoint de mantenimiento en producción: las suítes
+# se ejecutan importando lib/selftest.js, igual que hace scripts/maintenance-cli.js.
+# Requiere el segredo FAXINA_DATABASE_URL. Sin él el job reporta BLOCKED y no inventa
+# resultados.
 
 on:
   workflow_dispatch:
     inputs:
       suites:
-        description: 'Suítes (separadas por vírgula)'
+        description: 'Suítes (separadas por vírgula; vacío = todas)'
         required: false
-        default: 's1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s6_clients,s6_availability,s6_protected,s5_cleanup'
+        default: ''
   pull_request:
   push:
     branches: [main]
@@ -26,9 +30,9 @@ concurrency:
 jobs:
   api:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
-      FAXINA_MAINTENANCE_KEY: ${{ secrets.FAXINA_MAINTENANCE_KEY }}
+      FAXINA_DATABASE_URL: ${{ secrets.FAXINA_DATABASE_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,19 +40,23 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
       - name: Reportar cuando falta el secreto
-        if: env.FAXINA_MAINTENANCE_KEY == ''
+        if: env.FAXINA_DATABASE_URL == ''
         run: |
-          echo "FAXINA_MAINTENANCE_KEY ausente: las suítes de servidor reportarán BLOCKED."
-          echo "Añade el secreto en Settings → Secrets and variables → Actions para habilitarlas."
+          echo "FAXINA_DATABASE_URL ausente: las suítes de servidor reportarán BLOCKED."
+          echo "Añade el segredo en Settings → Secrets and variables → Actions para habilitarlas."
 
       - name: Ejecutar suítes E2E de servidor
         run: |
           SUITES="${{ github.event.inputs.suites }}"
-          if [ -z "$SUITES" ]; then
-            SUITES="s1_public,s2_auth_a,s2_auth_b,s3_crud_a,s3_crud_b,s3_crud_c,s3_crud_d,s4_security,s4_security_b,s6_clients,s6_availability,s6_protected,s5_cleanup"
+          if [ -n "$SUITES" ]; then
+            node tests/e2e/api-suites.mjs --suites "$SUITES"
+          else
+            node tests/e2e/api-suites.mjs
           fi
-          node tests/e2e/api-suites.mjs --suites "$SUITES"
 
       - name: Publicar resumen
         if: always()

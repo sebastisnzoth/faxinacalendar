@@ -55,22 +55,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    if (url.pathname === '/debug/boot') {
-      return res.html(JSON.stringify({
-        ok: true,
-        node: process.version,
-        cwd: process.cwd(),
-        dirname: __dirname,
-        apiHandlerType: typeof apiHandler,
-        apiLoadError,
-        envNames: Object.keys(process.env).filter((k) => !k.startsWith('VERCEL_') && !k.startsWith('TURBO_') && !k.startsWith('NEXT_')).sort(),
-        siteDirExists: fs.existsSync(SITE_DIR),
-        siteFiles: fs.existsSync(SITE_DIR) ? fs.readdirSync(SITE_DIR) : [],
-        now: new Date().toISOString(),
-      }, null, 2));
-    }
-
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/srv/')) {
+    // /debug/boot (diagnóstico de arranque que listaba los nombres de las variables de
+    // entorno) y las rutas /srv/maintenance/* se retiraron antes de publicar: la única
+    // superficie expuesta es /api/*.
+    if (url.pathname.startsWith('/api/')) {
       if (typeof apiHandler !== 'function') {
         return res.html(`API INDISPONÍVEL:\n${apiLoadError || 'handler não carregado'}`, 200);
       }
