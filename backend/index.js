@@ -2,6 +2,7 @@
 
 const config = require('../lib/config');
 const repo = require('../lib/repo');
+const services = require('../lib/services');
 const auth = require('../lib/auth');
 const validate = require('../lib/validate');
 const migrate = require('../lib/migrate');
@@ -98,7 +99,9 @@ async function handle(req, res, url) {
     const range = validate.dateRange({ from: query.get('from'), to: query.get('to') }, { maxDays: 400 });
     const employeeIdRaw = query.get('employee_id');
     const employeeId = employeeIdRaw ? validate.intId(employeeIdRaw, 'employee_id') : null;
-    const tasks = await repo.publicCalendar({ from: range.from, to: range.to, employeeId });
+    const base = await repo.publicCalendar({ from: range.from, to: range.to, employeeId });
+    // Só expande recorrência confirmada pelo proprietário (nada é assumido).
+    const tasks = services.expandSeries(base, { from: range.from, to: range.to });
     const employees = await repo.listEmployees({ includeInactive: true, limit: 500 });
     return respond(req, res, url, 200, {
       from: range.from,
@@ -109,6 +112,31 @@ async function handle(req, res, url) {
       count: tasks.length,
       refresh_seconds: 60,
       generated_at: new Date().toISOString(),
+    });
+  }
+
+  if (route === '/availability' && method === 'GET') {
+    const range = validate.dateRange({ from: query.get('from'), to: query.get('to') }, { maxDays: 62 });
+    const employeeIdRaw = query.get('employee_id');
+    const employeeId = employeeIdRaw ? validate.intId(employeeIdRaw, 'employee_id') : null;
+    const grid = await services.availabilityGrid({ from: range.from, to: range.to, employeeId, publicMode: true });
+    return respond(req, res, url, 200, { ...grid, refresh_seconds: 60, generated_at: new Date().toISOString() });
+  }
+
+  if (route === '/legend' && method === 'GET') {
+    return respond(req, res, url, 200, {
+      legend: {
+        verde: 'disponibilidade confirmada',
+        azul: 'serviço fixo (cliente recorrente)',
+        laranja: 'serviço extra (pontual)',
+        amarelo: 'pendência / horário a confirmar',
+        vermelho: 'conflito de horário',
+        cadeado: 'data protegida (compromisso fixo do cliente)',
+        cinza: 'jornada não informada — não é espaço livre',
+      },
+      service_kinds: validate.SERVICE_KINDS,
+      recurrences: validate.RECURRENCES,
+      recurrence_labels: validate.RECURRENCE_LABELS,
     });
   }
 
@@ -218,8 +246,13 @@ async function handle(req, res, url) {
       const from = query.get('from') ? validate.date(query.get('from'), 'from') : null;
       const to = query.get('to') ? validate.date(query.get('to'), 'to') : null;
       const employeeId = query.get('employee_id') ? validate.intId(query.get('employee_id'), 'employee_id') : null;
-      const tasks = await repo.listTasks({ from, to, employeeId });
-      return respond(req, res, url, 200, { tasks, count: tasks.length });
+      const status = query.get('status') ? validate.oneOf(query.get('status'), 'status', validate.TASK_STATUSES, { required: true }) : null;
+      const serviceKind = query.get('service_kind') ? validate.oneOf(query.get('service_kind'), 'service_kind', validate.SERVICE_KINDS, { required: true }) : null;
+      const rows = await repo.listTasks({ from, to, employeeId, includeClients: true, status, serviceKind });
+      const expanded = query.get('expand') === 'series' && from && to;
+      const listed = expanded ? services.expandSeries(rows, { from, to }) : rows;
+      const tasks = listed.map((task) => ({ ...task, pending_confirmations: services.pendingConfirmations(task) }));
+      return respond(req, res, url, 200, { tasks, count: tasks.length, expanded });
     }
 
     if (!id && method === 'POST') {
@@ -232,18 +265,24 @@ async function handle(req, res, url) {
     if (id && !sub && method === 'GET') {
       const task = await repo.getTask(id);
       if (!task) throw new HttpError(404, 'Tarefa não encontrada.');
-      return respond(req, res, url, 200, { task });
+      return respond(req, res, url, 200, { task: { ...task, pending_confirmations: services.pendingConfirmations(task) } });
     }
 
     if (id && !sub && (method === 'PATCH' || method === 'PUT')) {
       const body = await readBody(req);
       const ignoreConflicts = validate.bool(body.ignore_conflicts, 'ignore_conflicts', false);
-      const updated = await repo.updateTask(id, validate.taskPayload(body, { partial: true }), { ignoreConflicts });
-      return respond(req, res, url, 200, { task: updated });
+      const unlock = validate.unlockConfirmation(body);
+      const updated = await repo.updateTask(id, validate.taskPayload(body, { partial: true }), { ignoreConflicts, unlock });
+      return respond(req, res, url, 200, { task: { ...updated, pending_confirmations: services.pendingConfirmations(updated) } });
     }
 
     if (id && !sub && method === 'DELETE') {
-      return respond(req, res, url, 200, await repo.deleteTask(id));
+      // DELETE pode vir sem corpo; a confirmação de desbloqueio também cabe na query.
+      const body = await readBody(req).catch(() => ({}));
+      const unlock = validate.unlockConfirmation(
+        body && Object.keys(body).length ? body : { confirm_unlock: query.get('confirm_unlock'), unlock_reason: query.get('unlock_reason') },
+      );
+      return respond(req, res, url, 200, await repo.deleteTask(id, { unlock }));
     }
 
     if (id && sub === 'reschedule' && method === 'POST') {
@@ -254,8 +293,168 @@ async function handle(req, res, url) {
         end_time: validate.time(body.end_time, 'end_time'),
       };
       const ignoreConflicts = validate.bool(body.ignore_conflicts, 'ignore_conflicts', false);
-      const updated = await repo.updateTask(id, payload, { ignoreConflicts });
+      const unlock = validate.unlockConfirmation(body);
+      const updated = await repo.updateTask(id, payload, { ignoreConflicts, unlock });
       return respond(req, res, url, 200, { task: updated, rescheduled: true });
+    }
+
+    throw new HttpError(405, `Método ${method} não permitido neste recurso.`);
+  }
+
+  /* ------------------------------------------------------- clientes (003) */
+
+  if (parts[0] === 'admin' && parts[1] === 'clients') {
+    await auth.requireAdmin(req);
+    const id = parts[2] ? validate.intId(parts[2], 'id') : null;
+    const sub = parts[3];
+
+    if (!id && method === 'GET') {
+      const search = validate.str(query.get('search') ?? '', 'search', { max: 100 });
+      const kind = query.get('kind') ? validate.oneOf(query.get('kind'), 'kind', validate.CLIENT_KINDS, { required: true }) : null;
+      const includeInactive = query.get('include_inactive') === 'true';
+      const rows = await services.listClients({ search, kind, includeInactive });
+      return respond(req, res, url, 200, { clients: rows, count: rows.length });
+    }
+
+    if (!id && method === 'POST') {
+      const body = await readBody(req);
+      const created = await services.createClient(validate.clientPayload(body, { partial: false }));
+      return respond(req, res, url, 201, { client: created });
+    }
+
+    if (id && !sub && method === 'GET') {
+      return respond(req, res, url, 200, { client: await services.getClient(id) });
+    }
+
+    if (id && !sub && (method === 'PATCH' || method === 'PUT')) {
+      const body = await readBody(req);
+      const updated = await services.updateClient(id, validate.clientPayload(body, { partial: true }));
+      return respond(req, res, url, 200, { client: updated });
+    }
+
+    if (id && !sub && method === 'DELETE') {
+      return respond(req, res, url, 200, await services.deleteClient(id));
+    }
+
+    throw new HttpError(405, `Método ${method} não permitido neste recurso.`);
+  }
+
+  /* ------------------------------------- pendências / solicitações (003) */
+
+  if (parts[0] === 'admin' && parts[1] === 'requests') {
+    await auth.requireAdmin(req);
+    const id = parts[2] ? validate.intId(parts[2], 'id') : null;
+    const sub = parts[3];
+
+    if (!id && method === 'GET') {
+      const status = query.get('status') ? validate.oneOf(query.get('status'), 'status', validate.REQUEST_STATUSES, { required: true }) : null;
+      const includeScheduled = query.get('include_scheduled') === 'true';
+      const rows = await services.listRequests({ status, includeScheduled });
+      return respond(req, res, url, 200, { requests: rows, count: rows.length });
+    }
+
+    if (!id && method === 'POST') {
+      const body = await readBody(req);
+      const created = await services.createRequest(validate.requestPayload(body, { partial: false }));
+      return respond(req, res, url, 201, { request: created });
+    }
+
+    if (id && !sub && method === 'GET') {
+      return respond(req, res, url, 200, { request: await services.getRequest(id) });
+    }
+
+    if (id && !sub && (method === 'PATCH' || method === 'PUT')) {
+      const body = await readBody(req);
+      const updated = await services.updateRequest(id, validate.requestPayload(body, { partial: true }));
+      return respond(req, res, url, 200, { request: updated });
+    }
+
+    if (id && sub === 'convert' && method === 'POST') {
+      const body = await readBody(req);
+      const payload = {
+        date: body.date !== undefined ? validate.optionalDate(body.date, 'date') : undefined,
+        start_time: body.start_time !== undefined ? (body.start_time === null || body.start_time === '' ? null : validate.time(body.start_time, 'start_time')) : undefined,
+        end_time: body.end_time !== undefined ? (body.end_time === null || body.end_time === '' ? null : validate.time(body.end_time, 'end_time')) : undefined,
+        employee_ids: body.employee_ids !== undefined ? validate.employeeIds(body.employee_ids, { required: false }) : undefined,
+        service_kind: body.service_kind !== undefined ? validate.oneOf(body.service_kind, 'service_kind', validate.SERVICE_KINDS, { required: true }) : undefined,
+        title: body.title !== undefined ? validate.str(body.title, 'title', { required: true, max: 200 }) : undefined,
+        location: body.location !== undefined ? validate.str(body.location ?? '', 'location', { max: 200 }) : undefined,
+        protected_date: body.protected_date !== undefined ? validate.bool(body.protected_date, 'protected_date', false) : undefined,
+        recurrence: body.recurrence !== undefined ? validate.oneOf(body.recurrence, 'recurrence', validate.RECURRENCES) : undefined,
+        recurrence_confirmed: body.recurrence_confirmed !== undefined ? validate.bool(body.recurrence_confirmed, 'recurrence_confirmed', false) : undefined,
+        ignore_conflicts: validate.bool(body.ignore_conflicts, 'ignore_conflicts', false),
+      };
+      const result = await services.convertRequest(id, payload);
+      return respond(req, res, url, 201, { ...result, converted: true });
+    }
+
+    if (id && !sub && method === 'DELETE') {
+      return respond(req, res, url, 200, await services.deleteRequest(id));
+    }
+
+    throw new HttpError(405, `Método ${method} não permitido neste recurso.`);
+  }
+
+  /* ------------------------------------ disponibilidade e folgas (003) */
+
+  if (parts[0] === 'admin' && parts[1] === 'availability') {
+    await auth.requireAdmin(req);
+    const id = parts[2] ? validate.intId(parts[2], 'id') : null;
+
+    if (!id && method === 'GET') {
+      const employeeId = query.get('employee_id') ? validate.intId(query.get('employee_id'), 'employee_id') : null;
+      const includeInactive = query.get('include_inactive') === 'true';
+      const rows = await services.listAvailability({ employeeId, includeInactive });
+      return respond(req, res, url, 200, { availability: rows, count: rows.length });
+    }
+
+    if (!id && method === 'POST') {
+      const body = await readBody(req);
+      const created = await services.createAvailability(validate.availabilityPayload(body, { partial: false }));
+      return respond(req, res, url, 201, { availability: created });
+    }
+
+    if (id && (method === 'PATCH' || method === 'PUT')) {
+      const body = await readBody(req);
+      const updated = await services.updateAvailability(id, validate.availabilityPayload(body, { partial: true }));
+      return respond(req, res, url, 200, { availability: updated });
+    }
+
+    if (id && method === 'DELETE') {
+      return respond(req, res, url, 200, await services.deleteAvailability(id));
+    }
+
+    throw new HttpError(405, `Método ${method} não permitido neste recurso.`);
+  }
+
+  if (parts[0] === 'admin' && parts[1] === 'availability-grid' && method === 'GET') {
+    await auth.requireAdmin(req);
+    const range = validate.dateRange({ from: query.get('from'), to: query.get('to') }, { maxDays: 62 });
+    const employeeId = query.get('employee_id') ? validate.intId(query.get('employee_id'), 'employee_id') : null;
+    const grid = await services.availabilityGrid({ from: range.from, to: range.to, employeeId, publicMode: false });
+    return respond(req, res, url, 200, { ...grid, generated_at: new Date().toISOString() });
+  }
+
+  if (parts[0] === 'admin' && parts[1] === 'time-off') {
+    await auth.requireAdmin(req);
+    const id = parts[2] ? validate.intId(parts[2], 'id') : null;
+
+    if (!id && method === 'GET') {
+      const from = query.get('from') ? validate.date(query.get('from'), 'from') : null;
+      const to = query.get('to') ? validate.date(query.get('to'), 'to') : null;
+      const employeeId = query.get('employee_id') ? validate.intId(query.get('employee_id'), 'employee_id') : null;
+      const rows = await services.listTimeOff({ from, to, employeeId });
+      return respond(req, res, url, 200, { time_off: rows, count: rows.length });
+    }
+
+    if (!id && method === 'POST') {
+      const body = await readBody(req);
+      const created = await services.createTimeOff(validate.timeOffPayload(body, { partial: false }));
+      return respond(req, res, url, 201, { time_off: created });
+    }
+
+    if (id && method === 'DELETE') {
+      return respond(req, res, url, 200, await services.deleteTimeOff(id));
     }
 
     throw new HttpError(405, `Método ${method} não permitido neste recurso.`);
@@ -340,6 +539,11 @@ async function handle(req, res, url) {
       return respond(req, res, url, 200, { suites: selftest.SUITES });
     }
 
+    if (action === 'seed-real-data' && (method === 'POST' || method === 'GET')) {
+      // Dados reais do cliente: idempotente e SEM remoção (nunca se apaga informação do cliente).
+      return respond(req, res, url, 200, await selftest.seedRealData());
+    }
+
     if (action === 'seed-demo' && (method === 'POST' || method === 'GET')) {
       const remove = query.get('remove') === '1' || query.get('remove') === 'true';
       return respond(req, res, url, 200, await selftest.seedDemo({ remove }));
@@ -358,11 +562,16 @@ async function handle(req, res, url) {
       version: APP_VERSION,
       endpoints: [
         'GET /api/health', 'GET /api/config', 'GET /api/calendar?from&to&employee_id', 'GET /api/employees',
+        'GET /api/availability?from&to&employee_id', 'GET /api/legend',
         'GET /api/admin/status', 'POST /api/auth/bootstrap', 'POST /api/auth/login', 'POST /api/auth/logout',
         'GET /api/auth/session', 'POST /api/auth/password', 'GET /api/admin/overview',
         'GET|POST /api/admin/employees', 'GET|PATCH|DELETE /api/admin/employees/:id',
-        'GET /api/admin/employees/:id/tasks', 'GET|POST /api/admin/tasks', 'GET|PATCH|DELETE /api/admin/tasks/:id',
+        'GET /api/admin/employees/:id/tasks', 'GET|POST /api/admin/tasks?expand=series', 'GET|PATCH|DELETE /api/admin/tasks/:id',
         'POST /api/admin/tasks/:id/reschedule', 'GET /api/admin/conflicts?from&to', 'GET /api/admin/audit',
+        'GET|POST /api/admin/clients', 'GET|PATCH|DELETE /api/admin/clients/:id',
+        'GET|POST /api/admin/requests', 'GET|PATCH|DELETE /api/admin/requests/:id', 'POST /api/admin/requests/:id/convert',
+        'GET|POST /api/admin/availability', 'PATCH|DELETE /api/admin/availability/:id',
+        'GET /api/admin/availability-grid?from&to', 'GET|POST /api/admin/time-off', 'DELETE /api/admin/time-off/:id',
       ],
     });
   }
