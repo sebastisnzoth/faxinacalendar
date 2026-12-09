@@ -105,15 +105,26 @@ await check('Nenhuma rota temporal devolve informação interna (500/stack/vari�
   return 'nenhum 5xx, nenhum stack, nenhum nome de variável de ambiente';
 });
 
-await check('Índice de endpoints não anuncia manutenção nem o prefixo /srv', async () => {
-  const res = await probe(`${BASE}/`);
-  assertEqual(res.status, 200, 'GET /');
+await check('Índice de endpoints só anuncia /api/* (a raíz serve a aplicação pública)', async () => {
+  // O índice JSON vive em GET /api/; a raíz `/` serve a aplicação estática.
+  const res = await probe(`${BASE}/api/`);
+  assertEqual(res.status, 200, 'GET /api/');
+  const endpoints = res.json?.endpoints || [];
+  assert(endpoints.length > 0, 'o índice não anuncia nenhum endpoint');
   const body = JSON.stringify(res.json ?? res.text);
-  assert(!body.includes('maintenance'), 'o índice ainda anuncia "maintenance"');
-  assert(!body.includes('/srv'), 'o índice ainda anuncia o prefixo /srv');
-  assert(!body.includes('selftest'), 'o índice ainda anuncia "selftest"');
-  assert(body.includes('/api/calendar'), 'o índice deixou de anunciar a API pública');
-  return 'índice só anuncia /api/*';
+  for (const forbidden of ['maintenance', '/srv', 'selftest', 'diagnose', 'seed', 'reset-bootstrap', 'e2e-token']) {
+    assert(!body.includes(forbidden), `o índice ainda anuncia "${forbidden}"`);
+  }
+  assert(body.includes('GET /api/calendar'), 'o índice deixou de anunciar a agenda pública');
+  const outside = endpoints.filter((endpoint) => !endpoint.includes('/api/'));
+  assert(outside.length === 0, `endpoints fora de /api/*: ${outside.join(', ')}`);
+
+  const root = await probe(`${BASE}/`);
+  assertEqual(root.status, 200, 'GET /');
+  assert(/Faxina Calendar/i.test(root.text), 'a raíz não serve a aplicação pública');
+  assert(!root.text.includes('maintenance'), 'a aplicação pública menciona manutenção');
+  assert(!root.text.includes('/srv/'), 'a aplicação pública menciona o prefixo /srv');
+  return `índice /api/: ${endpoints.length} endpoints, todos dentro de /api/* · raíz: aplicação pública sem referências a manutenção`;
 });
 
 await check('Saúde da API: 200, base configurada e nenhum ambiente em falta', async () => {
