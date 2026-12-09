@@ -19,6 +19,7 @@ caché persistente del dominio.
 | `002_auth_and_security` | `migrations/002_auth_and_security.sql` | Crea `admin_users`, `sessions`, `login_attempts`, `audit_log`, `schema_migrations`; habilita RLS; revoca escrituras públicas; siembra `adminfaxina` | aplicada (147 ms) |
 | `003_clients_services_availability` | `migrations/003_clients_services_availability.sql` | Adaptación al negocio real: crea `clients`, `task_clients`, `employee_availability`, `employee_time_off`, `service_requests`; extiende `tasks` con tipo de serviço, situación, recurrencia, protección de fecha y horario opcional; RLS + `REVOKE` en las tablas con datos de clientes | aplicada (290 ms, 2026-12-09) |
 | `004_seed_real_data_guards` | `migrations/004_seed_real_data_guards.sql` | Correctiva: audita y retira los duplicados exactos que dejó la doble ejecución de la importación de datos reales (17, 18 y 19/12/2026) y crea índice único parcial para que la importación sea idempotente bajo ejecuciones simultáneas | aplicada (127 ms, 2026-12-09) |
+| `005_data_api_safe_views` | `migrations/005_data_api_safe_views.sql` | Correctiva de seguridad: retira el `GRANT SELECT` directo sobre `tasks`, `employees`, `assignments` y `employee_availability` a los roles del Data API (`anonymous`, `authenticated`) y lo sustituye por cuatro vistas seguras (`public_calendar`, `public_employees`, `public_employee_availability`, `public_task_assignments`) que aplican las mismas reglas de publicación que la API | pendiente de aplicar |
 
 Registro en `schema_migrations` (`version`, `applied_at`, `checksum`).
 
@@ -331,7 +332,57 @@ CREATE POLICY public_read ON public.employee_availability
 
 Resultado: `clients`, `task_clients`, `service_requests` y `employee_time_off` quedan con
 RLS habilitada **sin políticas** y sin `GRANT`; para `anonymous`/`authenticated` son cero
-filas y cero privilegios. Solo `employee_availability` es de lectura pública.
+filas y cero privilegios.
+
+### `005_data_api_safe_views` — acceso directo por Data API
+
+El esquema anterior dejaba un agujero real: `GRANT SELECT` sobre **tablas completas**
+hacía que una consulta SQL directa con los roles del Data API (Neon Data API, `psql`,
+cualquier herramienta con un rol no propietario) leyera columnas que la API HTTP nunca
+devuelve:
+
+* `tasks.description`, `tasks.notes`, `tasks.protected_reason`, `tasks.recurrence_note`;
+* `tasks.title` y `tasks.location` de serviços con `title_public = false` /
+  `location_public = false` — el título puede contener el nombre del cliente;
+* `tasks.client_id` y `tasks.series_id` (vínculos internos);
+* tarefas con `status` `pendente` o `cancelado`, que no se publican;
+* `employees.notes` y `employee_availability.notes`.
+
+`005` retira esos `GRANT`, elimina las políticas `public_read` de las tablas del dominio
+(sin `GRANT` ya no son alcanzables, y si alguien volviera a concederlo por error la RLS
+seguiría sin exponer filas) y crea cuatro vistas con el mismo contrato que la API:
+
+```sql
+CREATE OR REPLACE VIEW public.public_calendar AS
+SELECT t.id,
+       CASE WHEN t.title_public    THEN t.title    ELSE NULL::text END AS title,
+       t.title_public, t.date, t.start_time, t.end_time, t.time_confirmed, t.service_kind,
+       CASE WHEN t.location_public THEN t.location ELSE NULL::text END AS location,
+       t.location_public, t.recurrence, t.recurrence_confirmed, t.protected_date
+FROM public.tasks t WHERE t.status = 'confirmado';
+
+CREATE OR REPLACE VIEW public.public_employees AS
+SELECT id, name, color, active FROM public.employees;
+
+CREATE OR REPLACE VIEW public.public_employee_availability AS
+SELECT id, employee_id, weekday, start_time, end_time, valid_from, valid_until, active
+FROM public.employee_availability;
+
+CREATE OR REPLACE VIEW public.public_task_assignments AS
+SELECT a.task_id, a.employee_id FROM public.assignments a
+JOIN public.tasks t ON t.id = a.task_id WHERE t.status = 'confirmado';
+
+REVOKE ALL ON public.tasks, public.employees, public.assignments, public.employee_availability
+  FROM PUBLIC, anonymous, authenticated;
+GRANT SELECT ON public.public_calendar, public.public_employees,
+  public.public_employee_availability, public.public_task_assignments
+  TO anonymous, authenticated;
+```
+
+Las vistas son propiedad de `neondb_owner`, de modo que una consulta con `anonymous` se
+resuelve con los privilegios del dueño sobre las tablas base y devuelve **solo** las
+columnas listadas. El backend no las usa (sigue con `repo.publicCalendar`); existen para
+que cualquier acceso directo por Data API tenga un camino seguro y único.
 
 Decisiones de diseño:
 
@@ -340,16 +391,17 @@ Decisiones de diseño:
   rompería toda la escritura legítima del backend.
 * Las tablas sensibles tienen RLS **sin políticas**: para `anonymous`/`authenticated`
   el resultado es cero filas visibles y cero privilegios (doble barrera con `REVOKE`).
-* El dominio público expone únicamente `SELECT`, y la API además filtra columnas
-  (`repo.publicCalendar`) para no devolver `description`, `notes` ni `location` privada.
+* El dominio público no expone `SELECT` directo sobre tablas: desde `005` sólo las cuatro
+  vistas. La API filtra además columnas en `repo.publicCalendar`.
 
-Matriz verificada por la suíte `s4_security` con `has_table_privilege`:
+Matriz verificada por la suíte `s4_security` con `has_table_privilege` (estado posterior
+a `005`):
 
-| Rol | `employees` SELECT | `employees` INSERT | `tasks` UPDATE | `assignments` DELETE | `employee_availability` SELECT | `clients` / `task_clients` / `service_requests` / `employee_time_off` SELECT | `admin_users`/`sessions`/`audit_log` SELECT |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `anonymous` | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
-| `authenticated` | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
-| `neondb_owner` (backend autenticado) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Rol | `tasks`/`employees`/`assignments`/`employee_availability` SELECT directo | Escritura | Vistas `public_*` SELECT | `clients` / `task_clients` / `service_requests` / `employee_time_off` | `admin_users`/`sessions`/`login_attempts`/`audit_log` |
+| --- | --- | --- | --- | --- | --- |
+| `anonymous` | ❌ (42501) | ❌ | ✅ | ❌ | ❌ |
+| `authenticated` | ❌ (42501) | ❌ | ✅ | ❌ | ❌ |
+| `neondb_owner` (backend) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 Roles presentes en la instancia: `anonymous`, `authenticated`, `authenticator`,
 `cloud_admin`, `neon_auth`, `neon_service`, `neon_superuser`, `neondb_owner`,
