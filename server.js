@@ -29,36 +29,65 @@ function enhanceRes(res) {
     res.end(JSON.stringify(payload));
     return res;
   };
+  res.html = (body, code = 200) => {
+    res.statusCode = code;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Faxina Calendar</title></head><body><pre>${String(body).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre></body></html>`);
+    return res;
+  };
   return res;
 }
 
 const server = http.createServer(async (req, res) => {
   enhanceRes(res);
-  const url = new URL(req.url || '/', 'http://localhost');
-
-  if (url.pathname.startsWith('/api/')) {
-    return apiHandler(req, res);
+  let url;
+  try {
+    url = new URL(req.url || '/', 'http://localhost');
+  } catch (_) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Requisição inválida');
   }
 
-  let relPath = url.pathname === '/' ? '/index.html' : url.pathname;
-  relPath = path.posix.normalize(relPath);
-  if (relPath.startsWith('..')) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end('Acesso negado');
-  }
+  try {
+    if (url.pathname === '/debug/boot') {
+      return res.html(JSON.stringify({
+        ok: true,
+        node: process.version,
+        cwd: process.cwd(),
+        dirname: __dirname,
+        apiHandlerType: typeof apiHandler,
+        envNames: Object.keys(process.env).filter((k) => !k.startsWith('VERCEL_') && !k.startsWith('TURBO_') && !k.startsWith('NEXT_')).sort(),
+        siteDirExists: fs.existsSync(SITE_DIR),
+        siteFiles: fs.existsSync(SITE_DIR) ? fs.readdirSync(SITE_DIR) : [],
+        now: new Date().toISOString(),
+      }, null, 2));
+    }
 
-  const filePath = path.join(SITE_DIR, relPath);
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-    const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    return res.end(fs.readFileSync(filePath));
-  }
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/srv/')) {
+      return await apiHandler(req, res, url);
+    }
 
-  res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-  return res.end(JSON.stringify({ error: 'Não encontrado' }));
+    let relPath = url.pathname === '/' ? '/index.html' : url.pathname;
+    relPath = path.posix.normalize(relPath);
+    if (relPath.startsWith('..')) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Acesso negado');
+    }
+
+    const filePath = path.join(SITE_DIR, relPath);
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return res.end(fs.readFileSync(filePath));
+    }
+
+    return res.status(404).json({ error: 'Não encontrado' });
+  } catch (err) {
+    return res.html(`ERRO: ${err && err.stack ? err.stack : String(err)}`, 500);
+  }
 });
 
 if (require.main === module) {
