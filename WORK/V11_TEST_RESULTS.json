@@ -584,6 +584,18 @@
       ],
       "conclusion": "mixed",
       "notes": "Publish calendar (Pages) success y Vercel dpl_ESGMbsjvZULah2VDioQKdBmaCsiv READY/PROMOTED: producción pasa a V1.1.0 (health 1.1.0; agenda pública con los 6 servicios protegidos y los 4 funcionarios). local-e2e failure = D-check18-race (captura prueba la guarda aplicada). e2e.yml failure = D-legacy-suite-stale ×2 orígenes. e2e-api success/BLOCKED (sin secreto). Correcciones en el PR siguiente."
+    },
+    {
+      "workflow": "PR #3 (commits 98de8a0) + push a main cf5d486/4f2c948",
+      "run_ids": [
+        48434869168,
+        48434869110,
+        48435238371,
+        48435238378,
+        48435238550
+      ],
+      "conclusion": "success",
+      "notes": "PR: local-e2e 30/30+105/105+18/18+superficie, browser 32/32 contra vercel-origin V1.1. Main: browser 64/64 contra vercel-origin Y github-pages, local-e2e success, Pages success y Vercel dpl_7FhiRDyHissS9zodKaTWCvoqmi75/dpl_FjV2Zn6t2GUZJS7YszbNx4DFWhtX READY/PROMOTED."
     }
   ],
   "app_defects_found_by_tests": [
@@ -615,21 +627,21 @@
       "where": "site/assets/js/app.js → loadPublic() y site/assets/js/admin.js → load()",
       "defect": "Guarda `if (state.refreshing|loading) return;`: cualquier petición del usuario lanzada mientras había una recarga en curso (cambiar de fecha o de filtro justo después de pulsar un chip) se DESCARTABA en silencio hasta la siguiente acción. El run 48433146641 contra producción lo evidenció: tras elegir un funcionario, el cambio de fecha no provocaba petición y waitPublicReload agotaba los 30 s.",
       "fix": "Ambos cargadores registran `state.reloadWanted = true` y, en el `finally`, ejecutan una recarga más si quedó pedida. La entrada del usuario durante un fetch ya no se pierde.",
-      "verified": "PENDIENTE de la ejecución de CI del PR de corrección (e2e.yml contra producción V1.1)"
+      "verified": "Run 48434869110 (PR) y 48435238378 (main): suite de producción 32/32 y 64/64, el waitForResponse ya no se agota."
     },
     {
       "id": "D-check18-race (arnés)",
       "where": "tests/e2e/browser-local.mjs → check 18",
       "defect": "Tras pulsar save-assign el check sólo esperaba a que el modal se cerrara y leía los responsables con la agenda todavía en esqueleto de carga (la captura fail-18-desktop.png del run 48433146655 muestra el toast «Responsáveis salvos: Tony.» y la grelha en skeleton): la guarda SÍ se había aplicado, la lectura era prematura. En el run de PR pasó por pura velocidad.",
       "fix": "El check usa saveAssign(), que además del cierre del modal espera a que la agenda vuelva a pintar celdas ([data-count]) antes de leer los nombres.",
-      "verified": "PENDIENTE de la ejecución de CI del PR de corrección"
+      "verified": "Runs 48434524433, 48434869168 y 48435238371: check 18 PASS estable en Chromium."
     },
     {
       "id": "D-legacy-suite-stale (arnés)",
       "where": "tests/e2e/browser.mjs (suite V1.0 de 64 checks contra producción)",
       "defect": "Cinco premisas quedaron desfasadas con la interfaz V1.1 y sólo se ejecutan cuando producción sirve V1.1 (por eso el run de PR, con la puerta de versión, las omitió y el push a main las corrió): (1) el contador del día dice «serviço(s)» y no «tarefa(s)»; (2) el estado vacío del día dice «Nenhum serviço nesta data.»; (3) el aviso de sin responsables es [data-unassigned] «⚠️ Sem responsável», no [data-pending=responsaveis]; (4) el chip «Todos» no tiene .chip__dot y getComputedStyle(null) rompía; (5) el modal público explica la protección como «🔒 Serviço fixo: a data deste cliente não muda.».",
       "fix": "Premisas actualizadas a la wording/marcas V1.1 sin relajar nada: el contador sigue exigiendo el número exacto, la tarjeta sigue exigiendo el aviso de sin responsables y el modal sigue exigiendo anunciar la fecha protegida.",
-      "verified": "Run 48434524178: 31/32 tras el primer parche; la premisa (6) se corrige en el commit siguiente."
+      "verified": "Run 48435238378 (push a main): total=64 pass=64 fail=0 contra los DOS orígenes de producción."
     }
   ]
 }
