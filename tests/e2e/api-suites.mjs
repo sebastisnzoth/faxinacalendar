@@ -35,21 +35,37 @@ const all = [];
 const summaries = [];
 
 for (const suite of SUITES) {
-  const url = `${BASE}/maintenance/selftest?key=${encodeURIComponent(KEY)}&suite=${encodeURIComponent(suite)}&fmt=html`;
   console.log(`\n▶ Executando ${suite} …`);
   const started = Date.now();
-  let payload;
-  try {
-    const res = await fetch(url);
-    const text = await res.text();
-    const match = text.match(/<pre>([\s\S]*)<\/pre>/);
-    const jsonText = match
-      ? match[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-      : text;
-    payload = JSON.parse(jsonText);
-  } catch (err) {
-    summaries.push({ suite, status: 'BLOCKED', error: String(err.message), duration_ms: Date.now() - started });
-    console.log(`⊘ ${suite} BLOCKED: ${err.message}`);
+  let payload = null;
+
+  // O servidor serializa as corridas com um advisory lock: se outra estiver em
+  // curso, responde BLOCKED e nada é executado. Reintentamos em vez de falhar.
+  for (let attempt = 1; attempt <= 4 && !payload; attempt += 1) {
+    const url = `${BASE}/maintenance/selftest?key=${encodeURIComponent(KEY)}&suite=${encodeURIComponent(suite)}&fmt=html&v=${Date.now()}-${attempt}`;
+    try {
+      const res = await fetch(url);
+      const text = await res.text();
+      const match = text.match(/<pre>([\s\S]*)<\/pre>/);
+      const jsonText = match
+        ? match[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+        : text;
+      const parsed = JSON.parse(jsonText);
+      if (parsed?.summary?.skipped === 'lock-ocupado') {
+        console.log(` ⊘ ${suite}: outra corrida em curso (tentativa ${attempt}); aguardando 12s …`);
+        await new Promise((r) => setTimeout(r, 12000));
+        continue;
+      }
+      payload = parsed;
+    } catch (err) {
+      console.log(` ⚠ ${suite}: tentativa ${attempt} falhou (${err.message}); aguardando 8s …`);
+      await new Promise((r) => setTimeout(r, 8000));
+    }
+  }
+
+  if (!payload) {
+    summaries.push({ suite, status: 'BLOCKED', error: 'Sem resposta do servidor após 4 tentativas.', duration_ms: Date.now() - started });
+    console.log(`⊘ ${suite} BLOCKED: sem resposta após 4 tentativas`);
     continue;
   }
 
@@ -57,7 +73,7 @@ for (const suite of SUITES) {
   all.push(...results);
   summaries.push({ ...(payload.summary || {}), suite });
   for (const item of results) {
-    const icon = item.status === 'PASS' ? '✔' : '✘';
+    const icon = item.status === 'PASS' ? '✔' : item.status === 'BLOCKED' ? '⊘' : '✘';
     console.log(` ${icon} ${item.name}${item.note ? ` — ${item.note}` : ''}${item.error ? ` — ERRO: ${item.error}` : ''}`);
   }
 }
@@ -67,6 +83,7 @@ const report = {
     total: all.length,
     pass: all.filter((r) => r.status === 'PASS').length,
     fail: all.filter((r) => r.status === 'FAIL').length,
+    blocked: all.filter((r) => r.status === 'BLOCKED').length,
     suites: summaries,
     base: BASE,
     finished_at: new Date().toISOString(),
