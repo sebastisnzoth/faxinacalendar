@@ -112,7 +112,7 @@ con el comportamiento anterior, por lo que ningún dato existente cambia de sign
 | --- | --- | --- |
 | `client_id` | `bigint` nullable | FK → `clients(id)` **ON DELETE SET NULL** (borrar un cliente no borra el histórico del serviço) |
 | `service_kind` | `text NOT NULL DEFAULT 'extra'` | `CHECK (service_kind IN ('fixo','extra'))` — azul = fixo, laranja = extra |
-| `status` | `text NOT NULL DEFAULT 'confirmado'` | `CHECK (status IN ('confirmado','pendente','cancelado'))`; la agenda pública solo muestra `confirmado` |
+| `status` | `text NOT NULL DEFAULT 'confirmado'` | `CHECK (status IN ('confirmado','pendente','cancelado'))`; la agenda pública **solo muestra `confirmado`**. Ojo: al crear por API, si no se envía `status` y el horário no está confirmado, el backend aplica `pendente` (`payload.status ?? (timeConfirmed ? 'confirmado' : 'pendente')`), de modo que un serviço todavía incompleto no se publica. Los compromissos reales de 14–19/12/2026 se siembran con `status='confirmado'` explícito porque el propietario sí confirmó esas **fechas**, aunque falte el horario |
 | `title_public` | `boolean NOT NULL DEFAULT true` | si es `false`, la API pública sustituye el título por la etiqueta genérica `Serviço fixo` / `Serviço extra` |
 | `time_confirmed` | `boolean NOT NULL DEFAULT true` | `CHECK (time_confirmed = false OR (start_time IS NOT NULL AND end_time IS NOT NULL))`; `false` ⇒ “Horário a confirmar” |
 | `recurrence` | `text` nullable | `CHECK (recurrence IS NULL OR recurrence IN ('daily','weekly','biweekly','monthly','annual'))` |
