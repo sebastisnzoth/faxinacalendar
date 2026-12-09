@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "updated_at": "2026-12-09T23:55:00Z",
+  "updated_at": "2026-12-10T00:00:00Z",
   "note": "Resultados REALES de ejecución. runs[] = ejecuciones contra bases efímeras con la aplicación en marcha; ci_runs[] = ejecuciones en GitHub Actions con su diagnóstico. Nada se da por verificado sin ejecutarse: lo que no puede evaluarse en un entorno se registra OMITIDO/BLOCKED con su motivo.",
   "runs": [
     {
@@ -563,6 +563,27 @@
         }
       ],
       "notes": "Checks 19 y 20 pasaron con las correcciones anteriores; la captura v11-13-conflito-horario.png ya existe en el repo."
+    },
+    {
+      "workflow": "local-e2e.yml + e2e-api.yml + e2e.yml (PR #2, commit 1fd1e2d)",
+      "run_ids": [
+        48432884711,
+        48432884695,
+        48432884774
+      ],
+      "conclusion": "success",
+      "notes": "local-e2e: 30/30 navegador Chromium, 105/105 servidor, 18/18 DOM, superficie 12 PASS + 1 omitido (TLS). e2e-api: BLOCKED honesto (secreto FAXINA_DATABASE_URL ausente). e2e.yml: puerta de versión → producción aún en V1.0, controles omitidos con ::warning. Merge c486c78 autorizado con todos los controles críticos en verde."
+    },
+    {
+      "workflow": "push a main c486c78",
+      "run_ids": [
+        48433146640,
+        48433146655,
+        48433146641,
+        48433146620
+      ],
+      "conclusion": "mixed",
+      "notes": "Publish calendar (Pages) success y Vercel dpl_ESGMbsjvZULah2VDioQKdBmaCsiv READY/PROMOTED: producción pasa a V1.1.0 (health 1.1.0; agenda pública con los 6 servicios protegidos y los 4 funcionarios). local-e2e failure = D-check18-race (captura prueba la guarda aplicada). e2e.yml failure = D-legacy-suite-stale ×2 orígenes. e2e-api success/BLOCKED (sin secreto). Correcciones en el PR siguiente."
     }
   ],
   "app_defects_found_by_tests": [
@@ -588,6 +609,27 @@
       "defect": "El UPDATE de activación no era condicional: dos solicitudes simultáneas pasaban ambas la comprobación previa de auth.bootstrap (las dos leían password_hash NULL) y las dos grababan; la última escritura ganaba y el token de activación servía más de una vez.",
       "fix": "UPDATE condicional `AND password_hash IS NULL` dentro de la misma transacción: la segunda solicitud queda bloqueada por el candado de la fila y al reevaluarse el WHERE tras el COMMIT de la primera obtiene cero filas → 409 already_activated (404 sólo si la cuenta no existe).",
       "verified": "Prueba nueva en s2_auth_b ejecutada de verdad sobre la base efímera: 8 repo.bootstrapAdmin simultáneos → 1 ganado + 7×409 already_activated, un solo hash scrypt, una sola contraseña válida, una sola auditoría; y ráfaga HTTP de 4 POST /api/auth/bootstrap sobre la cuenta ya activada → 4×409. La cuenta del propietario no se modifica en ninguna prueba. api-suites: 105/105."
+    },
+    {
+      "id": "D-reload-drop",
+      "where": "site/assets/js/app.js → loadPublic() y site/assets/js/admin.js → load()",
+      "defect": "Guarda `if (state.refreshing|loading) return;`: cualquier petición del usuario lanzada mientras había una recarga en curso (cambiar de fecha o de filtro justo después de pulsar un chip) se DESCARTABA en silencio hasta la siguiente acción. El run 48433146641 contra producción lo evidenció: tras elegir un funcionario, el cambio de fecha no provocaba petición y waitPublicReload agotaba los 30 s.",
+      "fix": "Ambos cargadores registran `state.reloadWanted = true` y, en el `finally`, ejecutan una recarga más si quedó pedida. La entrada del usuario durante un fetch ya no se pierde.",
+      "verified": "PENDIENTE de la ejecución de CI del PR de corrección (e2e.yml contra producción V1.1)"
+    },
+    {
+      "id": "D-check18-race (arnés)",
+      "where": "tests/e2e/browser-local.mjs → check 18",
+      "defect": "Tras pulsar save-assign el check sólo esperaba a que el modal se cerrara y leía los responsables con la agenda todavía en esqueleto de carga (la captura fail-18-desktop.png del run 48433146655 muestra el toast «Responsáveis salvos: Tony.» y la grelha en skeleton): la guarda SÍ se había aplicado, la lectura era prematura. En el run de PR pasó por pura velocidad.",
+      "fix": "El check usa saveAssign(), que además del cierre del modal espera a que la agenda vuelva a pintar celdas ([data-count]) antes de leer los nombres.",
+      "verified": "PENDIENTE de la ejecución de CI del PR de corrección"
+    },
+    {
+      "id": "D-legacy-suite-stale (arnés)",
+      "where": "tests/e2e/browser.mjs (suite V1.0 de 64 checks contra producción)",
+      "defect": "Cinco premisas quedaron desfasadas con la interfaz V1.1 y sólo se ejecutan cuando producción sirve V1.1 (por eso el run de PR, con la puerta de versión, las omitió y el push a main las corrió): (1) el contador del día dice «serviço(s)» y no «tarefa(s)»; (2) el estado vacío del día dice «Nenhum serviço nesta data.»; (3) el aviso de sin responsables es [data-unassigned] «⚠️ Sem responsável», no [data-pending=responsaveis]; (4) el chip «Todos» no tiene .chip__dot y getComputedStyle(null) rompía; (5) el modal público explica la protección como «🔒 Serviço fixo: a data deste cliente não muda.».",
+      "fix": "Premisas actualizadas a la wording/marcas V1.1 sin relajar nada: el contador sigue exigiendo el número exacto, la tarjeta sigue exigiendo el aviso de sin responsables y el modal sigue exigiendo anunciar la fecha protegida.",
+      "verified": "Run 48434524178: 31/32 tras el primer parche; la premisa (6) se corrige en el commit siguiente."
     }
   ]
 }

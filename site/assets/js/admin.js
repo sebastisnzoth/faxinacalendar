@@ -1924,7 +1924,12 @@ export function renderAgenda(container, ctx = {}) {
   /* --------------------------------------------------------------- cargas */
 
   async function load() {
-    if (state.loading) return;
+    if (state.loading) {
+      // Recarga pedida no meio de outra em curso: não se descarta (mudar de
+      // vista/data/filtro durante um fetch tem de ter efeito imediato a seguir).
+      state.reloadWanted = true;
+      return;
+    }
     state.loading = true;
     errorBox.hidden = true;
     clear(body);
@@ -2007,6 +2012,10 @@ export function renderAgenda(container, ctx = {}) {
       if (err instanceof ApiError && err.status === 401) onRequireAuth?.();
     } finally {
       state.loading = false;
+      if (state.reloadWanted) {
+        state.reloadWanted = false;
+        load();
+      }
     }
   }
 

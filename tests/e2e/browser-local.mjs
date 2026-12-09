@@ -757,8 +757,9 @@ await check(18, 'Atribuir responsables en fecha protegida no exige desbloquearla
   }, { base: BASE, day: REAL_DAY, name: 'Tony' });
   if (!response.protected) throw new Error('el servicio de la prueba no está protegido');
   if (response.status !== 200) throw new Error(`PATCH sólo con employee_ids devolvió ${response.status}`);
-  await page.click('.modal [data-action="save-assign"]');
-  await page.waitForSelector('.modal', { state: 'detached', timeout: 20000 });
+  // saveAssign espera que a recarga da agenda termine (o esqueleto some e os
+  // cartões voltam): ler os nomes antes disso lia a grelha ainda em carregamento.
+  await saveAssign(page);
   const names = (await assignedNames(page, REAL_DAY)).map((t) => t.trim());
   if (!names.some((n) => n.includes('Tony'))) throw new Error(`no se guardó: ${JSON.stringify(names)}`);
   return `PATCH sin confirm_unlock → ${response.status} · responsables ${names.join(', ')} en fecha protegida`;

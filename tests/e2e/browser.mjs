@@ -439,18 +439,20 @@ async function main() {
       // dizê-lo, nunca inventar uma hora (regra: não inventar horários).
       if (!/a confirmar/i.test(time)) throw new Error(`um serviço sem horário confirmado deveria dizer "a confirmar": "${time}"`);
       if (/\d{2}:\d{2}/.test(time)) throw new Error(`horário inventado para um serviço sem hora confirmada: "${time}"`);
-      const pending = await card.locator('[data-pending="responsaveis"]').count();
-      if (pending !== 1) throw new Error(`o cartão deveria indicar responsáveis a confirmar (encontrados: ${pending})`);
+      const pending = await card.locator('.task-card__people [data-unassigned="true"]').count();
+      if (pending !== 1) throw new Error(`o cartão deveria indicar responsáveis por confirmar ("⚠️ Sem responsável", encontrados: ${pending})`);
       const people = await card.locator('.person').count();
       if (people !== 0) throw new Error(`o cartão público atribui ${people} responsável(is) a um serviço sem atribuição`);
       // Cores de identificação: as mesmas que a API pública devolve para os 4 reais.
       const api = await (await fetch(`${API}/employees`)).json();
       const expected = (api.employees || []).filter((e) => e.active);
       if (expected.length !== 4) throw new Error(`a API pública deveria devolver os 4 funcionários reais: ${expected.length}`);
-      const painted = await page.$$eval('#chips-funcionarios .chip', (nodes) => nodes.map((node) => ({
-        name: node.textContent.replace(/\s+/g, ' ').trim(),
-        color: globalThis.getComputedStyle(node.querySelector('.chip__dot')).backgroundColor,
-      })));
+      const painted = await page.$$eval('#chips-funcionarios .chip', (nodes) => nodes
+        .filter((node) => node.querySelector('.chip__dot')) // "Todos" não tem ponto de cor
+        .map((node) => ({
+          name: node.textContent.replace(/\s+/g, ' ').trim(),
+          color: globalThis.getComputedStyle(node.querySelector('.chip__dot')).backgroundColor,
+        })));
       const missing = expected.filter((e) => !painted.some((chip) => chip.name.includes(e.name)));
       if (missing.length) throw new Error(`funcionários reais sem chip de cor: ${missing.map((m) => m.name).join(', ')}`);
       const colorless = painted.filter((chip) => !chip.color || chip.color === 'rgba(0, 0, 0, 0)');
@@ -543,14 +545,14 @@ async function main() {
         times: [...document.querySelectorAll('.task-card__time')].map((n) => n.textContent.replace(/\s+/g, ' ').trim()),
       }));
       if (!/14/.test(head.title) || !/2026/.test(head.title)) throw new Error(`cabeçalho do dia inesperado: "${head.title}"`);
-      if (head.meta !== '1 tarefa(s)') throw new Error(`contador do dia: "${head.meta}", esperado "1 tarefa(s)"`);
+      if (head.meta !== '1 serviço(s)') throw new Error(`contador do dia: "${head.meta}", esperado "1 serviço(s)" (linguagem V1.1: o cliente fala de serviços)`);
       if (head.times.length !== 1) throw new Error(`cartões pintados em ${REAL_DAY}: ${head.times.length}, esperado 1`);
 
       // Un día real sin servicios muestra el estado vacío: nunca un hueco inventado.
       const emptyDay = '2026-12-20';
       await gotoDate(page, emptyDay);
       const emptyText = await page.textContent('#view-publico');
-      if (!/Nenhuma tarefa agendada para este dia/i.test(emptyText)) {
+      if (!/Nenhum serviço nesta data/i.test(emptyText)) {
         throw new Error(`o dia ${emptyDay} não mostra o estado vazio: ${emptyText.replace(/\s+/g, ' ').slice(0, 160)}`);
       }
 
@@ -661,10 +663,12 @@ async function main() {
       const api = await (await fetch(`${API}/employees`)).json();
       const expected = (api.employees || []).filter((e) => e.active);
       if (expected.length !== 4) throw new Error(`a API deveria devolver os 4 funcionários reais: ${expected.length}`);
-      const painted = await page.$$eval('#chips-funcionarios .chip', (nodes) => nodes.map((node) => ({
-        name: node.textContent.replace(/\s+/g, ' ').trim(),
-        color: globalThis.getComputedStyle(node.querySelector('.chip__dot')).backgroundColor,
-      })));
+      const painted = await page.$$eval('#chips-funcionarios .chip', (nodes) => nodes
+        .filter((node) => node.querySelector('.chip__dot')) // "Todos" não tem ponto de cor
+        .map((node) => ({
+          name: node.textContent.replace(/\s+/g, ' ').trim(),
+          color: globalThis.getComputedStyle(node.querySelector('.chip__dot')).backgroundColor,
+        })));
       if (painted.length !== expected.length) throw new Error(`chips pintados: ${painted.length}, funcionários reais: ${expected.length}`);
       // La cor pintada tem de ser exactamente a que a API pública devolve.
       const wrong = expected.filter((employee) => {
@@ -677,8 +681,12 @@ async function main() {
       const active = await page.locator('#chips-funcionarios .chip.is-active').count();
       if (active !== 1) throw new Error(`chips ativos após o clique: ${active}, esperado 1`);
       await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip.is-active').first().click());
-      const inactive = await page.locator('#chips-funcionarios .chip.is-active').count();
-      if (inactive !== 0) throw new Error(`clicar de novo não limpou o filtro: ${inactive} chip(s) ativos`);
+      // V1.1: limpar o filtro NÃO deixa zero chips ativos — ativa-se o chip «Todos»
+      // (data-employee=""); o que tem de desaparecer é qualquer funcionário ativo.
+      const empActive = await page.locator('#chips-funcionarios .chip.is-active:not([data-employee=""])').count();
+      if (empActive !== 0) throw new Error(`clicar de novo não limpou o filtro: ${empActive} chip(s) de funcionário ativos`);
+      const todosActive = await page.locator('#chips-funcionarios .chip.is-active[data-employee=""]').count();
+      if (todosActive !== 1) throw new Error(`ao limpar o filtro o chip «Todos» deve ficar ativo (encontrados: ${todosActive})`);
       return `${painted.length} chip(s) com a cor exacta da API (${painted.map((c) => c.color).join(', ')}) · o filtro ativa-se e limpa-se recarregando a agenda`;
     });
 
@@ -694,7 +702,7 @@ async function main() {
       if (!/Horário:/.test(text)) throw new Error('modal sem horário');
       if (!/Data:/.test(text)) throw new Error('modal sem data');
       if (!/a confirmar/i.test(text)) throw new Error('o modal não diz que o horário está por confirmar');
-      if (!/Data protegida|compromisso fixo/i.test(text)) throw new Error('o modal não informa que a data é protegida');
+      if (!/Data protegida|compromisso fixo|Serviço fixo: a data/i.test(text)) throw new Error('o modal não informa que a data é protegida');
       if (!REAL_LABEL && !text.includes(REAL_LABEL)) throw new Error(`o modal não usa a etiqueta pública "${REAL_LABEL}"`);
       if (/\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/.test(text)) throw new Error(`o modal inventa um horário para um serviço sem hora confirmada: ${text.slice(0, 160)}`);
       const leaked = CLIENT_NAMES.filter((name) => text.includes(name));
