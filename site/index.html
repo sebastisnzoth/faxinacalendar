@@ -48,7 +48,7 @@
     <section id="view-publico" class="view" aria-labelledby="titulo-publico">
       <div class="view__head">
         <h1 id="titulo-publico" class="view__title">Agenda de tarefas</h1>
-        <p class="view__subtitle">Consulta pública, somente leitura. Atualiza automaticamente a cada 60 segundos.</p>
+        <p class="view__subtitle">Consulta pública, somente leitura. Atualiza automaticamente a cada 60 segundos. Dados de clientes não são exibidos aqui.</p>
       </div>
 
       <div class="toolbar" role="group" aria-label="Navegação do calendário">
@@ -58,6 +58,7 @@
             <button class="seg__btn is-active" type="button" data-view="day" aria-pressed="true">Dia</button>
             <button class="seg__btn" type="button" data-view="week" aria-pressed="false">Semana</button>
             <button class="seg__btn" type="button" data-view="month" aria-pressed="false">Mês</button>
+            <button class="seg__btn" type="button" data-view="availability" aria-pressed="false">Disponibilidade</button>
           </div>
         </div>
         <div class="toolbar__row">
@@ -85,6 +86,30 @@
           </select>
         </label>
         <div id="chips-funcionarios" class="chips" aria-label="Funcionários"></div>
+      </div>
+
+      <div id="legenda" class="legend" role="note" aria-label="Legenda de cores e símbolos">
+        <span class="legend__item legend__item--free" data-legend="disponivel">
+          <span class="legend__swatch" aria-hidden="true"></span>Disponibilidade confirmada
+        </span>
+        <span class="legend__item legend__item--fixed" data-legend="fixo">
+          <span class="legend__swatch" aria-hidden="true"></span>Serviço fixo
+        </span>
+        <span class="legend__item legend__item--extra" data-legend="extra">
+          <span class="legend__swatch" aria-hidden="true"></span>Serviço extra
+        </span>
+        <span class="legend__item legend__item--pending" data-legend="pendente">
+          <span class="legend__swatch" aria-hidden="true"></span>Pendência / a confirmar
+        </span>
+        <span class="legend__item legend__item--conflict" data-legend="conflito">
+          <span class="legend__swatch" aria-hidden="true"></span>Conflito de horário
+        </span>
+        <span class="legend__item legend__item--protected" data-legend="protegido">
+          <span class="legend__swatch legend__swatch--lock" aria-hidden="true">🔒</span>Data protegida
+        </span>
+        <span class="legend__item legend__item--unknown" data-legend="desconhecida">
+          <span class="legend__swatch" aria-hidden="true"></span>Jornada não informada (não é espaço livre)
+        </span>
       </div>
 
       <div id="calendario" class="calendar" aria-live="polite" aria-busy="false">
@@ -118,14 +143,20 @@
       <nav class="tabs" role="tablist" aria-label="Seções do painel">
         <button class="tabs__btn is-active" type="button" role="tab" data-panel="overview" aria-selected="true">Visão geral</button>
         <button class="tabs__btn" type="button" role="tab" data-panel="employees" aria-selected="false">Funcionários</button>
-        <button class="tabs__btn" type="button" role="tab" data-panel="tasks" aria-selected="false">Tarefas</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="clients" aria-selected="false">Clientes</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="tasks" aria-selected="false">Agendamentos</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="requests" aria-selected="false">Pendências</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="availability" aria-selected="false">Disponibilidade</button>
         <button class="tabs__btn" type="button" role="tab" data-panel="calendar" aria-selected="false">Calendário</button>
         <button class="tabs__btn tabs__btn--danger" type="button" role="tab" data-panel="logout" aria-selected="false">Sair</button>
       </nav>
 
       <div id="panel-overview" class="panel" role="tabpanel"></div>
       <div id="panel-employees" class="panel" role="tabpanel" hidden></div>
+      <div id="panel-clients" class="panel" role="tabpanel" hidden></div>
       <div id="panel-tasks" class="panel" role="tabpanel" hidden></div>
+      <div id="panel-requests" class="panel" role="tabpanel" hidden></div>
+      <div id="panel-availability" class="panel" role="tabpanel" hidden></div>
       <div id="panel-calendar" class="panel" role="tabpanel" hidden></div>
 
       <div id="admin-msg" class="admin-msg" role="status" aria-live="polite"></div>

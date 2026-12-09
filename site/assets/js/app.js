@@ -4,9 +4,9 @@
 import { api, ApiError } from './api.js';
 import { el, qs, clear, toast, openModal, closeModal, personChip, spinner } from './dom.js';
 import * as dates from './dates.js';
-import { render as renderCalendar, rangeFor, shiftDate, periodLabel } from './calendar.js';
+import { render as renderCalendar, renderAvailability, rangeFor, shiftDate, periodLabel, serviceBadges, timeLabel } from './calendar.js';
 import { loadConfig, refreshSession, getSession, onChange, openLoginModal, openActivationModal, openPasswordModal, renderLoginView } from './auth.js';
-import { renderOverview, renderEmployees, renderTasks, renderAdminCalendar, handleLogout, errorMessage } from './admin.js';
+import { renderOverview, renderEmployees, renderTasks, renderAdminCalendar, renderClients, renderRequests, renderAvailabilityAdmin, handleLogout, errorMessage } from './admin.js';
 
 const dom = {
   status: qs('#status-conexao'),
@@ -31,7 +31,10 @@ const dom = {
   panels: {
     overview: qs('#panel-overview'),
     employees: qs('#panel-employees'),
+    clients: qs('#panel-clients'),
     tasks: qs('#panel-tasks'),
+    requests: qs('#panel-requests'),
+    availability: qs('#panel-availability'),
     calendar: qs('#panel-calendar'),
   },
   adminUser: qs('#admin-usuario'),
@@ -51,6 +54,7 @@ const state = {
   refreshSeconds: 60,
   adminPanel: 'overview',
   refreshing: false,
+  availability: null,
 };
 
 /* ------------------------------------------------------ status de conexão */
@@ -128,15 +132,24 @@ function showTaskDetail(task) {
   openModal({
     title: task.title,
     body: el('div', { class: 'grid' }, [
+      el('div', { class: 'task-card__badges' }, serviceBadges(task)),
       el('p', {}, [el('strong', { text: 'Data: ' }), el('span', { text: dates.formatLong(task.date) })]),
-      el('p', {}, [el('strong', { text: 'Horário: ' }), el('span', { text: `${task.start_time} – ${task.end_time}` })]),
+      el('p', {}, [el('strong', { text: 'Horário: ' }), el('span', { text: timeLabel(task) })]),
+      task.protected_date
+        ? el('p', { class: 'alert alert--warn', role: 'note', text: task.protected_reason || '🔒 Data protegida: compromisso fixo do cliente. Alterações exigem confirmação do administrador.' })
+        : null,
+      task.occurrence
+        ? el('p', { class: 'muted', text: `Ocorrência de um serviço recorrente (origem em ${dates.formatLong(task.anchor_date)}).` })
+        : null,
       task.location
         ? el('p', {}, [el('strong', { text: 'Local: ' }), el('span', { text: task.location })])
         : el('p', { class: 'muted', text: 'Local não informado publicamente.' }),
       el('div', {}, [
         el('strong', { text: 'Responsáveis:' }),
         el('div', { class: 'task-card__people', style: { marginTop: '6px' } },
-          (task.employees || []).length ? (task.employees || []).map((person) => personChip(person)) : [el('span', { class: 'muted', text: '—' })]),
+          (task.employees || []).length
+            ? (task.employees || []).map((person) => personChip(person))
+            : [el('span', { class: 'muted', 'data-pending': 'responsaveis', text: 'A confirmar — nenhum funcionário informado.' })]),
       ]),
       task.description ? el('p', {}, [el('strong', { text: 'Descrição: ' }), el('span', { text: task.description })]) : null,
       task.notes ? el('p', {}, [el('strong', { text: 'Observações: ' }), el('span', { text: task.notes })]) : null,
@@ -159,6 +172,27 @@ async function loadPublic(silent = false) {
   dom.errorNotice.hidden = true;
 
   try {
+    if (state.mode === 'availability') {
+      const weekRange = rangeFor('availability', state.date);
+      const [grid, employees] = await Promise.all([
+        api.availability({ from: weekRange.from, to: weekRange.to, employee_id: state.employeeId || null }),
+        state.employees.length ? Promise.resolve({ employees: state.employees }) : api.employees({}),
+      ]);
+      if (employees?.employees) state.employees = employees.employees;
+      state.availability = grid;
+      state.refreshSeconds = grid.refresh_seconds || state.refreshSeconds;
+      paintToolbar();
+      paintEmployees();
+      dom.calendar.setAttribute('aria-busy', 'false');
+      renderAvailability(dom.calendar, {
+        grid,
+        onPickDay: (day) => { state.date = day; state.mode = 'day'; loadPublic(); },
+      });
+      dom.emptyNotice.hidden = true;
+      markSynced();
+      return;
+    }
+
     const range = rangeFor(state.mode, state.date);
     const [calendar, employees] = await Promise.all([
       api.calendar({ from: range.from, to: range.to, employee_id: state.employeeId || null }),
@@ -267,7 +301,10 @@ async function selectPanel(panel) {
   try {
     if (panel === 'overview') await renderOverview(node);
     else if (panel === 'employees') renderEmployees(node, { onRequireAuth: requireAuth });
+    else if (panel === 'clients') renderClients(node, { onRequireAuth: requireAuth });
     else if (panel === 'tasks') renderTasks(node, { onRequireAuth: requireAuth });
+    else if (panel === 'requests') renderRequests(node, { onRequireAuth: requireAuth });
+    else if (panel === 'availability') renderAvailabilityAdmin(node, { onRequireAuth: requireAuth });
     else if (panel === 'calendar') renderAdminCalendar(node, { onRequireAuth: requireAuth });
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) requireAuth();

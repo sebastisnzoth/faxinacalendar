@@ -95,6 +95,8 @@ export const api = {
   health: () => request('/health'),
   calendar: (params) => request('/calendar', { query: params }),
   employees: (params) => request('/employees', { query: params }),
+  availability: (params) => request('/availability', { query: params }),
+  legend: () => request('/legend'),
   adminStatus: () => request('/admin/status'),
 
   bootstrap: (token, password) => request('/auth/bootstrap', { method: 'POST', body: { token, password } }),
@@ -117,6 +119,34 @@ export const api = {
   listTasks: (params) => request('/admin/tasks', { auth: true, query: params }),
   createTask: (body) => request('/admin/tasks', { method: 'POST', auth: true, body }),
   updateTask: (id, body) => request(`/admin/tasks/${id}`, { method: 'PATCH', auth: true, body }),
-  deleteTask: (id) => request(`/admin/tasks/${id}`, { method: 'DELETE', auth: true }),
+  deleteTask: (id, unlock = null) => request(`/admin/tasks/${id}`, {
+    method: 'DELETE',
+    auth: true,
+    body: unlock,
+    query: unlock ? { confirm_unlock: unlock.confirm_unlock, unlock_reason: unlock.unlock_reason } : null,
+  }),
   rescheduleTask: (id, body) => request(`/admin/tasks/${id}/reschedule`, { method: 'POST', auth: true, body }),
+
+  /* ------------------------------------- módulos de serviços de limpeza */
+  listClients: (params) => request('/admin/clients', { auth: true, query: params }),
+  createClient: (body) => request('/admin/clients', { method: 'POST', auth: true, body }),
+  getClient: (id) => request(`/admin/clients/${id}`, { auth: true }),
+  updateClient: (id, body) => request(`/admin/clients/${id}`, { method: 'PATCH', auth: true, body }),
+  deleteClient: (id) => request(`/admin/clients/${id}`, { method: 'DELETE', auth: true }),
+
+  listRequests: (params) => request('/admin/requests', { auth: true, query: params }),
+  createRequest: (body) => request('/admin/requests', { method: 'POST', auth: true, body }),
+  updateRequest: (id, body) => request(`/admin/requests/${id}`, { method: 'PATCH', auth: true, body }),
+  deleteRequest: (id) => request(`/admin/requests/${id}`, { method: 'DELETE', auth: true }),
+  convertRequest: (id, body) => request(`/admin/requests/${id}/convert`, { method: 'POST', auth: true, body }),
+
+  listAvailability: (params) => request('/admin/availability', { auth: true, query: params }),
+  createAvailability: (body) => request('/admin/availability', { method: 'POST', auth: true, body }),
+  updateAvailability: (id, body) => request(`/admin/availability/${id}`, { method: 'PATCH', auth: true, body }),
+  deleteAvailability: (id) => request(`/admin/availability/${id}`, { method: 'DELETE', auth: true }),
+  availabilityGrid: (params) => request('/admin/availability-grid', { auth: true, query: params }),
+
+  listTimeOff: (params) => request('/admin/time-off', { auth: true, query: params }),
+  createTimeOff: (body) => request('/admin/time-off', { method: 'POST', auth: true, body }),
+  deleteTimeOff: (id) => request(`/admin/time-off/${id}`, { method: 'DELETE', auth: true }),
 };

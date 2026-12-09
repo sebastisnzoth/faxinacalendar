@@ -77,6 +77,7 @@ h1, h2, h3, p { margin: 0; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 10px 14px;
   max-width: 1200px;
@@ -573,6 +574,28 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 /* ------------------------------------------------------------ responsivo */
 
+/* Telas pequenas (emulação Android/iPhone): nada de overflow horizontal. */
+@media (max-width: 599px) {
+  .topbar__inner { gap: 8px; padding: 8px 12px; }
+  .topbar__actions { flex: 1 1 100%; justify-content: space-between; gap: 8px; min-width: 0; }
+  .topbar__actions .btn { min-width: 0; }
+  .topbar__actions .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand { flex: 1 1 auto; min-width: 0; }
+  .brand__text { white-space: normal; overflow-wrap: anywhere; }
+  .pill { max-width: 100%; }
+  .pill__label { overflow: hidden; text-overflow: ellipsis; }
+  .view__title { font-size: 1.3rem; }
+  .toolbar { padding: 10px; }
+  .seg { flex: 1 1 100%; }
+  .seg__btn { padding: 0 6px; font-size: 0.86rem; }
+  .legend { gap: 6px; }
+  .legend__item { font-size: 0.74rem; }
+  .avail__days { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .avail__text { font-size: 0.62rem; }
+  .row-item { flex-wrap: wrap; }
+  .row-item__actions { flex: 1 1 100%; justify-content: flex-start; }
+}
+
 @media (min-width: 600px) {
   .main { padding: 22px 20px 56px; }
   .view__title { font-size: 1.7rem; }
@@ -606,3 +629,181 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media print {
   .topbar, .toolbar, .filters, .tabs, .toasts { display: none !important; }
 }
+
+/* ==========================================================================
+   ADAPTACIÓN 003 — serviços de limpeza
+   Paleta definida pelo cliente:
+     verde   → disponibilidade confirmada
+     azul    → serviços fixos
+     laranja → serviços extras
+     amarelo → pendências / a confirmar
+     vermelho→ conflitos de horário
+     cinza   → jornada não informada (não é espaço livre)
+     🔒      → data protegida
+   ========================================================================== */
+
+:root {
+  --free: #10b981;
+  --fixed: #0ea5e9;
+  --extra: #f97316;
+  --pending: #f59e0b;
+  --conflict: #ef4444;
+  --unknown: #94a3b8;
+  --free-soft: #ecfdf5;
+  --fixed-soft: #eff6ff;
+  --extra-soft: #fff7ed;
+  --pending-soft: #fffbeb;
+  --conflict-soft: #fef2f2;
+  --unknown-soft: #f1f5f9;
+}
+
+/* ------------------------------------------------------------------ legenda */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 0.82rem;
+  color: var(--gray-700);
+}
+
+.legend__item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+
+.legend__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  line-height: 1;
+  flex: none;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+.legend__item--free .legend__swatch { background: var(--free); }
+.legend__item--fixed .legend__swatch { background: var(--fixed); }
+.legend__item--extra .legend__swatch { background: var(--extra); }
+.legend__item--pending .legend__swatch { background: var(--pending); }
+.legend__item--conflict .legend__swatch { background: var(--conflict); }
+.legend__item--protected .legend__swatch { background: var(--gray-100); border-style: dashed; }
+.legend__item--unknown .legend__swatch { background: var(--unknown); }
+
+/* ------------------------------------------------------------------ badges */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.badge--fixo { background: var(--fixed-soft); color: #075985; border-color: #bae6fd; }
+.badge--extra { background: var(--extra-soft); color: #9a3412; border-color: #fed7aa; }
+.badge--pending { background: var(--pending-soft); color: #92400e; border-color: #fde68a; }
+.badge--conflict { background: var(--conflict-soft); color: #991b1b; border-color: #fecaca; }
+.badge--free { background: var(--free-soft); color: #065f46; border-color: #a7f3d0; }
+.badge--unknown { background: var(--unknown-soft); color: #475569; border-color: #e2e8f0; }
+.badge--protected { background: var(--gray-100); color: var(--gray-700); border-color: var(--gray-200); border-style: dashed; }
+.badge--recurrence { background: #f5f3ff; color: #5b21b6; border-color: #ddd6fe; }
+.badge--occurrence { background: var(--gray-100); color: var(--gray-500); border-color: var(--gray-200); }
+.badge--priority-urgente { background: var(--conflict-soft); color: #991b1b; border-color: #fecaca; }
+.badge--priority-alta { background: var(--extra-soft); color: #9a3412; border-color: #fed7aa; }
+.badge--priority-normal { background: var(--gray-100); color: var(--gray-700); border-color: var(--gray-200); }
+.badge--priority-baixa { background: var(--unknown-soft); color: #475569; border-color: #e2e8f0; }
+
+.lock { font-size: 0.9em; margin-right: 4px; }
+
+.pending-note { color: #92400e; font-weight: 700; }
+
+.row-item__badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.row-item--fixo { border-left: 4px solid var(--fixed); }
+.row-item--extra { border-left: 4px solid var(--extra); }
+.row-item--pendente { border-left: 4px solid var(--pending); }
+.row-item--protected { background: linear-gradient(90deg, rgba(148, 163, 184, 0.12), transparent 40%); }
+.row-item--off { opacity: 0.72; }
+
+/* ------------------------------------------------------- cartões de serviço */
+
+.task-card__badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+
+.task-card--fixo { border-left-width: 5px; background: linear-gradient(90deg, var(--fixed-soft), transparent 55%); }
+.task-card--extra { border-left-width: 5px; background: linear-gradient(90deg, var(--extra-soft), transparent 55%); }
+.task-card--protected { box-shadow: inset 3px 0 0 0 var(--gray-400, #94a3b8), var(--shadow-sm); }
+.task-card--conflict { border-color: #fecaca; background: var(--conflict-soft); }
+
+.mini-task--fixo { border-left: 4px solid var(--fixed); }
+.mini-task--extra { border-left: 4px solid var(--extra); }
+.mini-task--protected { background: var(--unknown-soft); }
+
+.month__chip--fixo { border-left-color: var(--fixed) !important; background: var(--fixed-soft); }
+.month__chip--extra { border-left-color: var(--extra) !important; background: var(--extra-soft); }
+.month__chip--protected { font-weight: 800; }
+
+/* ------------------------------------------------- vista de disponibilidade */
+
+.avail { display: grid; gap: 12px; }
+
+.avail__row {
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.avail__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+
+.avail__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+
+.avail__cell {
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-sm);
+  padding: 8px 4px;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  text-align: center;
+  font: inherit;
+  cursor: pointer;
+  min-height: 74px;
+  background: var(--white);
+}
+
+.avail__dow { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: var(--gray-500); letter-spacing: 0.04em; }
+.avail__num { font-size: 0.95rem; font-weight: 800; color: var(--gray-700); }
+.avail__text { font-size: 0.7rem; font-weight: 700; line-height: 1.2; }
+.avail__flag { font-size: 0.72rem; line-height: 1; }
+
+.avail__cell--livre { background: var(--free-soft); border-color: #a7f3d0; }
+.avail__cell--livre .avail__text { color: #065f46; }
+.avail__cell--parcial { background: linear-gradient(180deg, var(--free-soft), var(--white)); border-color: #a7f3d0; }
+.avail__cell--parcial .avail__text { color: #047857; }
+.avail__cell--ocupado { background: var(--fixed-soft); border-color: #bae6fd; }
+.avail__cell--ocupado .avail__text { color: #075985; }
+.avail__cell--conflito { background: var(--conflict-soft); border-color: #fecaca; }
+.avail__cell--conflito .avail__text { color: #991b1b; }
+.avail__cell--indisponivel { background: var(--unknown-soft); border-color: #e2e8f0; }
+.avail__cell--indisponivel .avail__text { color: #475569; }
+.avail__cell--desconhecida {
+  background: repeating-linear-gradient(135deg, var(--unknown-soft), var(--unknown-soft) 6px, #e8edf3 6px, #e8edf3 12px);
+  border-style: dashed;
+  border-color: #cbd5e1;
+}
+.avail__cell--desconhecida .avail__text { color: #64748b; }
+
+.avail__summary { margin-top: 4px; font-size: 0.84rem; }
