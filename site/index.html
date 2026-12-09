@@ -1,1 +1,150 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Faxina Calendar</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f7f6;color:#17352e;font:16px system-ui}header{background:#123f35;color:white;padding:24px}main{max-width:1100px;margin:auto;padding:20px}h1{margin:0;font-size:25px}button,input,select{font:inherit;padding:10px;border:1px solid #c5d7d1;border-radius:8px;background:white;color:inherit}button{cursor:pointer}button.active{background:#126c53;color:white}nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0}.days{display:grid;gap:8px}.day{background:white;border:1px solid #dce6e2;border-radius:10px;padding:12px;min-width:0}.task{background:#e1f3ed;border-left:4px solid #178365;padding:8px;margin:7px 0;overflow-wrap:anywhere}.muted{color:#526b64;font-size:13px}#admin{background:white;padding:15px;border-radius:10px;margin-top:20px}form{display:grid;gap:8px;margin:10px 0}label{display:block} @media(max-width:700px){.days{grid-template-columns:1fr!important}}</style><header><h1>Faxina Calendar</h1><small>Agenda de trabalho • Equipe de limpeza</small></header><main><nav><button id="prev">‹</button><input id="date" type="date"><button id="next">›</button><button id="today">Hoje</button><button data-mode="day">Dia</button><button data-mode="week">Semana</button><button data-mode="month">Mês</button><button id="adminBtn">Administração</button></nav><p id="status" role="status">Carregando agenda...</p><div id="days" class="days"></div><section id="admin" hidden><h2>Administração</h2><p>O acesso administrativo ainda não foi ativado. Nenhuma alteração é permitida nesta versão de consulta.</p></section></main><script>const base='https://ep-round-moon-bflqi52k.apirest.c-5.us-west-2.aws.neon.tech/neondb/rest/v1';const el=id=>document.getElementById(id);let mode='week',tasks=[],employees=[],assignments=[];const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');el('date').value=iso(new Date());const selected=()=>new Date(el('date').value+'T12:00:00');function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}function render(){const d=selected(),a=new Date(d);let count=1;if(mode==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);count=7}if(mode==='month'){a.setDate(1);count=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()}const root=el('days');root.replaceChildren();root.style.gridTemplateColumns=mode==='day'?'1fr':'repeat(7,minmax(0,1fr))';for(let i=0;i<count;i++){const day=new Date(a);day.setDate(a.getDate()+i);const key=iso(day),box=node('div','','day');box.append(node('strong',day.toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'})));const list=tasks.filter(t=>t.date===key);for(const t of list){const card=node('div','','task');card.append(node('strong',t.title),node('div',t.start_time.slice(0,5)+' – '+t.end_time.slice(0,5)),node('div',assignments.filter(x=>String(x.task_id)===String(t.id)).map(x=>employees.find(e=>String(e.id)===String(x.employee_id))?.name).filter(Boolean).join(', '),'muted'));if(t.notes)card.append(node('div',t.notes,'muted'));box.append(card)}if(!list.length)box.append(node('p','Sem tarefas','muted'));root.append(box)}document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))}async function load(){try{const data=await Promise.all(['tasks?order=date.asc,start_time.asc','employees','assignments'].map(async p=>{const r=await fetch(base+'/'+p);if(!r.ok)throw Error(r.status);return r.json()}));[tasks,employees,assignments]=data;el('status').textContent='Agenda atualizada';render()}catch(e){el('status').textContent='Não foi possível conectar à agenda. Tente novamente.';el('days').replaceChildren()}}document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render()});el('date').onchange=render;el('today').onclick=()=>{el('date').value=iso(new Date());render()};function move(n){const d=selected();if(mode==='month'){d.setDate(1);d.setMonth(d.getMonth()+n)}else d.setDate(d.getDate()+n*(mode==='week'?7:1));el('date').value=iso(d);render()}el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);el('adminBtn').onclick=()=>el('admin').hidden=!el('admin').hidden;load();setInterval(load,60000);</script></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#059669">
+  <meta name="description" content="Faxina Calendar — agenda pública de tarefas da equipe de limpeza. Visualização por dia, semana e mês.">
+  <meta name="color-scheme" content="light">
+  <title>Faxina Calendar — Agenda de tarefas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23059669'/%3E%3Cpath d='M8 12h16M8 18h10M8 24h6' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <script type="module" src="assets/js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="topbar" role="banner">
+    <div class="topbar__inner">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="3" y="4" width="18" height="17" rx="3"></rect>
+            <path d="M3 10h18M8 2v4M16 2v4"></path>
+          </svg>
+        </span>
+        <span class="brand__text">
+          <strong>Faxina</strong> Calendar
+        </span>
+      </div>
+
+      <div class="topbar__actions">
+        <span id="status-conexao" class="pill pill--idle" role="status" aria-live="polite">
+          <span class="pill__dot" aria-hidden="true"></span>
+          <span class="pill__label">Verificando…</span>
+        </span>
+        <button id="btn-admin" class="btn btn--ghost btn--sm" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"></path>
+          </svg>
+          <span>Administração</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="conteudo" class="main">
+    <!-- ------------------------------------------------- calendário público -->
+    <section id="view-publico" class="view" aria-labelledby="titulo-publico">
+      <div class="view__head">
+        <h1 id="titulo-publico" class="view__title">Agenda de tarefas</h1>
+        <p class="view__subtitle">Consulta pública, somente leitura. Atualiza automaticamente a cada 60 segundos.</p>
+      </div>
+
+      <div class="toolbar" role="group" aria-label="Navegação do calendário">
+        <div class="toolbar__row">
+          <button id="btn-hoje" class="btn btn--primary" type="button">Hoje</button>
+          <div class="seg" role="group" aria-label="Modo de visualização">
+            <button class="seg__btn is-active" type="button" data-view="day" aria-pressed="true">Dia</button>
+            <button class="seg__btn" type="button" data-view="week" aria-pressed="false">Semana</button>
+            <button class="seg__btn" type="button" data-view="month" aria-pressed="false">Mês</button>
+          </div>
+        </div>
+        <div class="toolbar__row">
+          <div class="nav-arrows" role="group" aria-label="Período anterior e seguinte">
+            <button id="btn-anterior" class="btn btn--outline btn--icon" type="button" aria-label="Período anterior">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+            </button>
+            <button id="btn-seguinte" class="btn btn--outline btn--icon" type="button" aria-label="Período seguinte">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </div>
+          <label class="field field--inline">
+            <span class="field__label" id="rotulo-data">Ir para a data</span>
+            <input id="input-data" class="input" type="date" aria-labelledby="rotulo-data">
+          </label>
+          <p id="rotulo-periodo" class="toolbar__period" aria-live="polite">—</p>
+        </div>
+      </div>
+
+      <div class="filters">
+        <label class="field field--inline">
+          <span class="field__label" id="rotulo-funcionario">Filtrar por funcionário</span>
+          <select id="select-funcionario" class="input" aria-labelledby="rotulo-funcionario">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <div id="chips-funcionarios" class="chips" aria-label="Funcionários"></div>
+      </div>
+
+      <div id="calendario" class="calendar" aria-live="polite" aria-busy="false">
+        <div class="skeleton" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <p id="aviso-vazio" class="empty" hidden>Nenhuma tarefa encontrada neste período.</p>
+      <p id="aviso-erro" class="alert alert--error" role="alert" hidden></p>
+      <footer class="footnote">
+        <span id="ultima-atualizacao">—</span>
+        <span class="footnote__sep" aria-hidden="true">•</span>
+        <span>Fuso horário America/Sao_Paulo</span>
+      </footer>
+    </section>
+
+    <!-- ------------------------------------------------ painel administrativo -->
+    <section id="view-admin" class="view" hidden aria-labelledby="titulo-admin">
+      <div class="view__head view__head--row">
+        <div>
+          <h1 id="titulo-admin" class="view__title">Painel administrativo</h1>
+          <p class="view__subtitle">
+            Sessão de <strong id="admin-usuario">—</strong>
+            <span id="admin-expira" class="muted"></span>
+          </p>
+        </div>
+        <button id="btn-voltar-publico" class="btn btn--outline" type="button">Ver agenda pública</button>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Seções do painel">
+        <button class="tabs__btn is-active" type="button" role="tab" data-panel="overview" aria-selected="true">Visão geral</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="employees" aria-selected="false">Funcionários</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="tasks" aria-selected="false">Tarefas</button>
+        <button class="tabs__btn" type="button" role="tab" data-panel="calendar" aria-selected="false">Calendário</button>
+        <button class="tabs__btn tabs__btn--danger" type="button" role="tab" data-panel="logout" aria-selected="false">Sair</button>
+      </nav>
+
+      <div id="panel-overview" class="panel" role="tabpanel"></div>
+      <div id="panel-employees" class="panel" role="tabpanel" hidden></div>
+      <div id="panel-tasks" class="panel" role="tabpanel" hidden></div>
+      <div id="panel-calendar" class="panel" role="tabpanel" hidden></div>
+
+      <div id="admin-msg" class="admin-msg" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- ------------------------------------------- bloqueio sem sessão admin -->
+    <section id="view-login" class="view" hidden aria-labelledby="titulo-login">
+      <div class="card card--center">
+        <h1 id="titulo-login" class="view__title">Acesso administrativo</h1>
+        <p class="view__subtitle">Área restrita ao administrador do Faxina Calendar. Não há cadastro público.</p>
+        <div id="login-slot"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toasts" aria-live="polite" aria-atomic="false"></div>
+  <noscript>
+    <p class="alert alert--error">Este aplicativo precisa de JavaScript para carregar a agenda.</p>
+  </noscript>
+</body>
+</html>

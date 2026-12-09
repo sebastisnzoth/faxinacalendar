@@ -5,6 +5,7 @@ const repo = require('../lib/repo');
 const auth = require('../lib/auth');
 const validate = require('../lib/validate');
 const migrate = require('../lib/migrate');
+const selftest = require('../lib/selftest');
 const { HttpError, applyCors, readBody, sendJson, clientIp } = require('../lib/http');
 const { safeEqual } = require('../lib/security');
 
@@ -263,7 +264,6 @@ async function handle(req, res, url) {
   if (route === '/admin/conflicts' && method === 'GET') {
     await auth.requireAdmin(req);
     const range = validate.dateRange({ from: query.get('from'), to: query.get('to') }, { maxDays: 400 });
-    const data = await repo.overview();
     const tasks = await repo.listTasks({ from: range.from, to: range.to });
     const conflicts = [];
     for (let i = 0; i < tasks.length; i += 1) {
@@ -288,7 +288,6 @@ async function handle(req, res, url) {
       from: range.from,
       to: range.to,
       conflicts,
-      upcoming_conflicts: data.conflicts,
       count: conflicts.length,
     });
   }
@@ -329,6 +328,25 @@ async function handle(req, res, url) {
 
     if (action === 'purge-sessions' && (method === 'POST' || method === 'GET')) {
       return respond(req, res, url, 200, { purged: await repo.purgeExpiredSessions() });
+    }
+
+    if (action === 'selftest' && (method === 'POST' || method === 'GET')) {
+      const suite = query.get('suite') || 's1_public';
+      const base = `https://${req.headers.host || 'faxinacalendar-backend.vercel.app'}`;
+      return respond(req, res, url, 200, await selftest.run(suite, base));
+    }
+
+    if (action === 'selftest-suites' && method === 'GET') {
+      return respond(req, res, url, 200, { suites: selftest.SUITES });
+    }
+
+    if (action === 'seed-demo' && (method === 'POST' || method === 'GET')) {
+      const remove = query.get('remove') === '1' || query.get('remove') === 'true';
+      return respond(req, res, url, 200, await selftest.seedDemo({ remove }));
+    }
+
+    if (action === 'cleanup-test-data' && (method === 'POST' || method === 'GET')) {
+      return respond(req, res, url, 200, await selftest.cleanupTestData({ includeDemo: true }));
     }
 
     throw new HttpError(404, 'Ação de manutenção desconhecida.');

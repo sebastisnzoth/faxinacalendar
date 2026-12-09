@@ -1,14 +1,19 @@
 {
   "name": "faxinacalendar",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "bundle:migrations": "node scripts/bundle-migrations.js",
+    "e2e:api": "node tests/e2e/api-suites.mjs",
+    "e2e:browser": "node tests/e2e/browser.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
   },
   "dependencies": {
     "pg": "^8.23.1"
-  }
+  },
+  "description": "Faxina Calendar — agenda de tarefas para equipes de limpeza (frontend estático + API serverless + Neon PostgreSQL)",
+  "license": "UNLICENSED"
 }

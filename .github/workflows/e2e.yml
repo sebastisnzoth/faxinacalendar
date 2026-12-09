@@ -1,0 +1,56 @@
+name: E2E browser
+
+# Verificação ponta a ponta em navegador real (Chromium/Playwright) contra as
+# URLs públicas. Não usa segredos: cobre a agenda pública, o layout responsivo e
+# os fluxos negativos de autentização/escrita anônima.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Alvo: all | github-pages | vercel-origin'
+        required: false
+        default: 'all'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-browser
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund playwright@1.49.1
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser E2E
+        run: node tests/e2e/browser.mjs
+
+      - name: Publish summary
+        if: always()
+        run: |
+          node -e "const r=require('./tests/e2e/artifacts/report.json');const s=r.summary||{};console.log('## E2E navegador\n');console.log('| Métrica | Valor |');console.log('| --- | --- |');console.log('| Total | '+(s.total||0)+' |');console.log('| PASS | '+(s.pass||0)+' |');console.log('| FAIL | '+(s.fail||0)+' |');console.log('\n### Resultados\n');console.log('| Alvo | Viewport | Caso | Status |');console.log('| --- | --- | --- | --- |');for(const x of (r.results||[])){console.log('| '+x.target+' | '+x.viewport+' | '+x.name+' | '+x.status+' |');}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-browser-report
+          path: tests/e2e/artifacts
+          if-no-files-found: warn
+          retention-days: 30

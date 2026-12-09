@@ -1,0 +1,57 @@
+name: E2E API (Neon)
+
+# Suítes E2E de servidor: casos reais executados pela própria API desplegada
+# contra o Neon (autenticação, CRUD, conflitos, RLS, injeção, limpeza).
+# Requer o segredo FAXINA_MAINTENANCE_KEY. Sem ele o job reporta BLOCKED
+# (nunca resultados inventados).
+
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Suítes (separadas por vírgula)'
+        required: false
+        default: 's1_public,s2_auth,s3_crud,s4_security,s5_cleanup'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-api
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Report blocked when secret is missing
+        if: ${{ env.FAXINA_MAINTENANCE_KEY == '' }}
+        env:
+          FAXINA_MAINTENANCE_KEY: ${{ secrets.FAXINA_MAINTENANCE_KEY }}
+        run: echo "FAXINA_MAINTENANCE_KEY presente: ${{ env.FAXINA_MAINTENANCE_KEY != '' }}"
+
+      - name: Run server E2E suites
+        env:
+          FAXINA_MAINTENANCE_KEY: ${{ secrets.FAXINA_MAINTENANCE_KEY }}
+        run: node tests/e2e/api-suites.mjs --suites "${{ inputs.suites }}"
+
+      - name: Publish summary
+        if: always()
+        run: |
+          node -e "const r=require('./tests/e2e/artifacts/api-report.json');const s=r.summary||{};console.log('## E2E API / Neon\n');if(r.status==='BLOCKED'){console.log('**BLOCKED**: '+r.reason);process.exit(0);}console.log('| Métrica | Valor |');console.log('| --- | --- |');console.log('| Total | '+(s.total||0)+' |');console.log('| PASS | '+(s.pass||0)+' |');console.log('| FAIL | '+(s.fail||0)+' |');console.log('\n| Suíte | Total | PASS | FAIL |');console.log('| --- | --- | --- | --- |');for(const x of (s.suites||[])){console.log('| '+x.suite+' | '+(x.total||0)+' | '+(x.pass||0)+' | '+(x.fail||0)+' |');}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-api-report
+          path: tests/e2e/artifacts/api-report.json
+          if-no-files-found: warn
+          retention-days: 30
