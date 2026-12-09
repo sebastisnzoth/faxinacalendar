@@ -510,6 +510,41 @@ async function handle(req, res, url) {
       return respond(req, res, url, 200, await migrate.status());
     }
 
+    /* TEMPORAL (retirar antes de publicar): devuelve el error real —nombre, mensaje
+     * y stack— de una operación de escritura. Sirve para diagnosticar un 500 cuyo
+     * stack sólo queda en los logs del proveedor, que no son accesibles. Protegido
+     * por MAINTENANCE_SECRET y limita el stack a las rutas del proyecto. */
+    if (action === 'diagnose' && (method === 'POST' || method === 'GET')) {
+      const body = method === 'POST' ? await readBody(req) : {};
+      const target = String(body.target || query.get('target') || 'updateTask');
+      const id = Number(body.id || query.get('id') || 0);
+      const payload = body.payload || {};
+      const options = body.options || {};
+      const started = Date.now();
+      try {
+        const result = await repo[target](id, payload, options);
+        return respond(req, res, url, 200, { ok: true, target, id, ms: Date.now() - started, result_type: typeof result });
+      } catch (err) {
+        const stack = String(err && err.stack ? err.stack : err)
+          .split('\n')
+          .filter((line) => /faxina|lib\/|backend\/|Error|at /.test(line))
+          .slice(0, 14)
+          .map((line) => line.replace(/\/var\/task\/[^\s)]*/g, (m) => m.split('/').slice(-2).join('/')));
+        return respond(req, res, url, 200, {
+          ok: false,
+          target,
+          id,
+          ms: Date.now() - started,
+          error_name: err && err.name,
+          error_message: err && err.message,
+          error_code: err && (err.code || null),
+          is_http_error: Boolean(err && err.status),
+          status: err && err.status ? err.status : null,
+          stack,
+        });
+      }
+    }
+
     if (action === 'migrate' && (method === 'POST' || method === 'GET')) {
       return respond(req, res, url, 200, await migrate.run());
     }
