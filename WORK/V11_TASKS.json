@@ -1,11 +1,17 @@
 {
   "version": "1.1",
   "created_at": "2026-12-09T18:05:00Z",
-  "updated_at": "2026-12-09T18:05:00Z",
+  "updated_at": "2026-12-09T22:40:00Z",
   "branch": "arena/642e7e72-faxinacalendar",
   "base": "f326bc6 (main, V1.0 publicada)",
   "budget_usd": 0,
-  "statuses": ["PENDING", "IN_PROGRESS", "PASS", "FAIL", "BLOCKED"],
+  "statuses": [
+    "PENDING",
+    "IN_PROGRESS",
+    "PASS",
+    "FAIL",
+    "BLOCKED"
+  ],
   "tasks": [
     {
       "id": "T01",
@@ -130,15 +136,19 @@
       "id": "T18",
       "title": "Pruebas de servidor: suítes nuevas (asignación, indicadores, split, agenda) + regresión de las 13 suítes existentes",
       "area": "qa",
-      "status": "PENDING",
-      "acceptance": "todas en PASS con datos temporales aislados; cuenta real del propietario intacta"
+      "status": "IN_PROGRESS",
+      "acceptance": "todas en PASS con datos temporales aislados; cuenta real del propietario intacta",
+      "progress": "Arnés escrito y verificado estáticamente (sintaxe, eslint, selectores cruzados uno a uno con el DOM real). Ejecución real pendiente del run de Actions: local-e2e.yml (base efímera + Chromium).",
+      "note": "Arnés escrito y EJECUTADO de verdad en local contra PostgreSQL 18.6 efímero + node server.js (api-suites 104/104, retired-surface 11+1 omitido, dom-local 18/18). Falta la ejecución con Chromium (capturas) en GitHub Actions."
     },
     {
       "id": "T19",
       "title": "Pruebas de navegador: los 30 puntos obligatorios + responsive Android/iPhone/tablet/escritorio + capturas reales",
       "area": "qa",
-      "status": "PENDING",
-      "acceptance": "60+ checks en PASS en GitHub Actions y capturas publicadas en WORK/screenshots/"
+      "status": "IN_PROGRESS",
+      "acceptance": "60+ checks en PASS en GitHub Actions y capturas publicadas en WORK/screenshots/",
+      "progress": "Arnés escrito y verificado estáticamente (sintaxe, eslint, selectores cruzados uno a uno con el DOM real). Ejecución real pendiente del run de Actions: local-e2e.yml (base efímera + Chromium).",
+      "note": "Arnés escrito y EJECUTADO de verdad en local contra PostgreSQL 18.6 efímero + node server.js (api-suites 104/104, retired-surface 11+1 omitido, dom-local 18/18). Falta la ejecución con Chromium (capturas) en GitHub Actions."
     },
     {
       "id": "T20",

@@ -190,13 +190,76 @@ async function main() {
 
   for (const target of TARGETS) {
     /* -------------------------------------------------------- carregamento */
-    await check(browser, target, 'desktop', 'A página carrega e mostra a identidade Faxina Calendar', async (page) => {
+    await check(browser, target, 'desktop', 'A página carrega e mostra a identidade do produto (V1.1: "Agenda de Faxinas")', async (page) => {
       await gotoApp(page, target.base);
       const title = await page.title();
-      if (!/Faxina Calendar/i.test(title)) throw new Error(`título inesperado: ${title}`);
-      const brand = await page.textContent('.brand__text');
-      if (!/Faxina/.test(brand)) throw new Error(`marca inesperada: ${brand}`);
-      return `título="${title}"`;
+      // V1.1 renombró la pantalla para el lenguaje del negocio: "Agenda de Faxinas".
+      if (!/Agenda de Faxinas/i.test(title)) throw new Error(`título inesperado: ${title}`);
+      const brand = (await page.textContent('.brand__text')).replace(/\s+/g, ' ').trim();
+      if (!/Agenda de Faxinas/i.test(brand)) throw new Error(`marca inesperada: ${brand}`);
+      const heading = (await page.textContent('#titulo-publico')).trim();
+      if (heading !== 'Agenda de Faxinas') throw new Error(`encabezado público inesperado: ${heading}`);
+      const subtitle = (await page.textContent('.view__subtitle')).replace(/\s+/g, ' ').trim();
+      if (!/somente leitura/i.test(subtitle)) throw new Error(`el subtítulo no aclara que es sólo lectura: ${subtitle}`);
+      await shot(page, `${target.key}-desktop-identidade.png`);
+      return `título="${title}" · marca="${brand}" · subtítulo avisa que es consulta somente leitura`;
+    });
+
+    /* ------------------------------------- V1.1: entrada pela própria equipe */
+    await check(browser, target, 'desktop', 'V1.1: a consulta da equipe começa por "Selecione seu nome" com os funcionários reais', async (page) => {
+      await gotoApp(page, target.base);
+      await waitForConnected(page);
+      await page.waitForSelector('#chips-funcionarios .chip', { timeout: 20000 });
+      const heading = (await page.textContent('#titulo-picker')).trim();
+      if (heading !== 'Selecione seu nome') throw new Error(`encabezado del selector: "${heading}"`);
+      const chips = await page.locator('#chips-funcionarios .chip').allTextContents();
+      const names = chips.map((text) => text.replace(/\s+/g, ' ').trim());
+      if (names[0] !== 'Todos') throw new Error(`la primera opción es "${names[0]}", se esperaba "Todos"`);
+      const api = await (await fetch(`${API}/employees`)).json();
+      const real = api.employees.filter((e) => e.active).map((e) => e.name);
+      for (const name of real) {
+        if (!names.some((chip) => chip.includes(name))) throw new Error(`falta ${name} en el selector: ${names.join(' | ')}`);
+      }
+      if (names.length !== real.length + 1) throw new Error(`el selector tiene ${names.length} opciones y la API ${real.length} funcionarios`);
+
+      // Elegir un nombre filtra de verdad: la vista muestra lo mismo que la API.
+      const chosen = real[0];
+      await page.locator(`#chips-funcionarios .chip[data-employee-name="${chosen}"]`).click();
+      const expected = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}&employee_id=${api.employees.find((e) => e.name === chosen).id}`)).json();
+      await gotoDate(page, REAL_WEEK.from);
+      const visible = await page.locator('#calendario .mini-task').count();
+      if (visible !== expected.count) throw new Error(`con ${chosen} la vista muestra ${visible} servicio(s) y la API ${expected.count}`);
+      const pressed = await page.getAttribute(`#chips-funcionarios .chip[data-employee-name="${chosen}"]`, 'aria-pressed');
+      if (pressed !== 'true') throw new Error('el chip del funcionario elegido no queda marcado (aria-pressed)');
+      await shot(page, `${target.key}-desktop-selecione-seu-nome.png`);
+      return `"Selecione seu nome" · ${names.join(' | ')} · filtro ${chosen}: ${visible} servicio(s) = API ${expected.count}`;
+    });
+
+    await check(browser, target, 'desktop', 'V1.1: la administración tiene los 5 módulos de negocio y siguen cerrados sin sesión', async (page) => {
+      await gotoApp(page, target.base);
+      const tabs = await page.locator('#view-admin .tabs__btn').allTextContents();
+      const labels = tabs.map((text) => text.replace(/\s+/g, ' ').trim());
+      const expected = ['Agenda', 'Funcionários', 'Clientes', 'Pendências', 'Configurações'];
+      if (JSON.stringify(labels) !== JSON.stringify(expected)) {
+        throw new Error(`módulos de la administración: ${JSON.stringify(labels)} · esperados ${JSON.stringify(expected)}`);
+      }
+      const panels = await page.locator('#view-admin [role="tabpanel"]').evaluateAll(
+        (nodes) => nodes.map((node) => ({ id: node.id, visible: node.offsetParent !== null })),
+      );
+      if (panels.length !== 5) throw new Error(`${panels.length} paneles, se esperaban 5`);
+      const visiblePanels = panels.filter((panel) => panel.visible);
+      if (visiblePanels.length) throw new Error(`paneles administrativos visibles sin sesión: ${visiblePanels.map((p) => p.id).join(', ')}`);
+      const adminHidden = await page.evaluate(() => {
+        const node = document.querySelector('#view-admin');
+        return Boolean(node) && node.offsetParent === null;
+      });
+      if (!adminHidden) throw new Error('el panel administrativo no está oculto sin sesión');
+      // Los indicadores sólo se pintan con sesión: sin ella el contenedor queda vacío.
+      const kpis = await page.locator('#indicadores .kpi').count();
+      if (kpis !== 0) throw new Error(`sin sesión hay ${kpis} indicadores pintados`);
+      const hasContainer = await page.locator('#indicadores').count();
+      if (hasContainer !== 1) throw new Error('falta el contenedor de indicadores (#indicadores)');
+      return `módulos: ${labels.join(' · ')} · 5 paneles ocultos · #indicadores presente y vacío sin sesión`;
     });
 
     await check(browser, target, 'desktop', 'Indicador de conexão fica "Conectado" após carregar a agenda', async (page) => {

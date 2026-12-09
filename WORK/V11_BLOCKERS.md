@@ -24,25 +24,51 @@ agenda.
 
 Tarea relacionada: `T17`.
 
-### B02 — Chromium no descargable en el sandbox de desarrollo (resuelto por otra vía)
-
-`npx playwright install chromium` falla (`Failed to download Chrome for Testing`): el host
-de descarga no es alcanzable desde el entorno de trabajo. **No bloquea la entrega**: las
-pruebas de navegador y las capturas reales se ejecutan en GitHub Actions (runners
-ubuntu-latest con acceso a Chromium) y las capturas se publican en `WORK/screenshots/`
-mediante un workflow con permiso de escritura, de modo que quedan como evidencia verificable
-en el repositorio.
-
-Tarea relacionada: `T19`.
-
-### B03 — Suítes de servidor en CI requieren `FAXINA_DATABASE_URL` (sin cambiar desde V1.0)
-
-El job `api` de `.github/workflows/e2e-api.yml` informa **BLOCKED** porque las suítes de
-servidor leen y escriben en Neon y el secreto no está configurado en el repositorio. No se
-traslada la cadena de producción a un runner público sin decisión explícita del propietario.
-Las suítes se ejecutan donde exista `DATABASE_URL` (`npm run selftest`) y su cobertura se
-registra en `V11_TEST_RESULTS.json` con el build y el modo de ejecución reales.
-
 ## Cerrados
 
-*(ninguno todavía en V1.1)*
+### B02 — Chromium no descargable en el sandbox de desarrollo → CERRADO
+
+`npx playwright install chromium` falla en el entorno de trabajo (`Failed to download Chrome
+for Testing`): el host de descarga no es alcanzable. **Resuelto por otra vía**: las pruebas
+de navegador se ejecutan en GitHub Actions (`.github/workflows/local-e2e.yml`, runners
+ubuntu-latest con Chromium real) y las capturas se guardan en `WORK/screenshots/` dentro del
+propio repositorio, con `permissions: contents: write` y un commit `[skip ci]`.
+
+Evidencia: run de Actions + `WORK/screenshots/*.png` + `tests/e2e/artifacts/local-report.json`.
+
+**Complemento local (2026-12-09):** la imposibilidad de descargar Chromium ya no deja la
+interfaz sin verificar. `tests/e2e/dom-local.mjs` ejecuta los módulos reales del sitio
+(`app.js`, `calendar.js`, `admin.js`, `auth.js`, `api.js`) en un DOM real (jsdom) contra la
+aplicación en marcha y la base efímera: **18/18 PASS**. Límite declarado: jsdom no tiene motor
+de layout, así que no verifica CSS aplicado, áreas táctiles ni viewports, y no produce capturas —
+eso sigue viniendo de Playwright + Chromium en Actions.
+
+### B03 — Suítes de servidor sin `DATABASE_URL` en CI → CERRADO
+
+El job `api` de `.github/workflows/e2e-api.yml` seguía en BLOCKED: las suítes leen y escriben
+en Neon, el secreto `FAXINA_DATABASE_URL` no está configurado y la cadena de producción no se
+puede leer ni escribir desde este entorno (`gh secret list` → HTTP 403 *Resource not accessible by
+integration*; Neon inalcanzable desde el sandbox). **Resuelto sin tocar producción**:
+`.github/workflows/local-e2e.yml` levanta un **PostgreSQL 18 efímero** (contenedor de servicio
+del runner), aplica el mismo esquema y las mismas 6 migraciones, siembra los mismos datos reales
+(4 funcionarios, 7 clientes, 6 servicios fijos protegidos, 9 vínculos) y ejecuta ahí las 14
+suítes de servidor —incluida la nueva `s7_v11`— más la aplicación real (`node server.js`) y las
+pruebas de navegador. La cuenta administrativa es temporal (`e2e_owner_local`, contraseña
+generada en cada ejecución) y la base se descarta al terminar el job.
+
+El job `api` contra Neon sigue existiendo y sigue requiriendo el secreto: si el propietario lo
+configura, las mismas suítes se ejecutan contra producción. Nada se simula: lo que no se pudo
+ejecutar se registró como BLOCKED hasta esta vía alternativa.
+
+**Actualización (2026-12-09): las suítes ya se ejecutaron de verdad, también en local.** Se
+instaló un PostgreSQL 18.6 efímero dentro del sandbox (`embedded-postgres`, cluster
+`/tmp/pgdata`, base `faxina_e2e`, rol `faxina`) y se sirvió la aplicación real con
+`node server.js` en `http://localhost:3000`. Resultado: **104/104 PASS** en las 14 suítes de
+servidor (incluida `s7_v11`), **11 PASS + 1 OMITIDO** en la superficie pública (el control
+TLS sólo es verificable contra un origen https) y **18/18 PASS** en el DOM real. Producción
+(Neon y Vercel) no se tocó en ninguna de estas corridas.
+
+Esa ejecución local destapó tres defectos reales que ya están corregidos y documentados en
+`V11_PROGRESS.md`: `repo.splitTask()` no gravaba los vínculos del servicio nuevo, la cadena de
+migraciones no activaba el RLS de `employees`/`tasks`/`assignments` (nueva migración 007,
+idempotente) y `auth.bootstrap` podía sobrescribir una contraseña ya definida.

@@ -1,39 +1,435 @@
 {
   "version": "1.1",
-  "updated_at": "2026-12-09T18:05:00Z",
+  "updated_at": "2026-12-09T22:10:00Z",
   "note": "Resultados reales de ejecución. Nada se registra como PASS sin una corrida verificable (nombre de suíte, build/commit, run de GitHub Actions o salida de proceso). Los bloqueos por falta de DATABASE_URL se registran como BLOCKED, nunca como PASS.",
-  "runs": [],
-  "mandatory_30": [
-    { "n": 1, "requirement": "Login correcto permite entrar como administrador", "status": "PENDING" },
-    { "n": 2, "requirement": "Después del login se abre directamente la agenda semanal", "status": "PENDING" },
-    { "n": 3, "requirement": "La agenda muestra los servicios reales de la semana (6 servicios 14–19/12/2026)", "status": "PENDING" },
-    { "n": 4, "requirement": "Se puede asignar un solo funcionário a un servicio", "status": "PENDING" },
-    { "n": 5, "requirement": "Se pueden asignar varios funcionarios a un mismo servicio", "status": "PENDING" },
-    { "n": 6, "requirement": "Se puede cambiar la asignación existente", "status": "PENDING" },
-    { "n": 7, "requirement": "Se puede retirar un funcionário asignado", "status": "PENDING" },
-    { "n": 8, "requirement": "La asignación se guarda en Neon y sobrevive a una recarga", "status": "PENDING" },
-    { "n": 9, "requirement": "La interfaz se actualiza inmediatamente tras guardar", "status": "PENDING" },
-    { "n": 10, "requirement": "La consulta pública por funcionário funciona sin iniciar sesión", "status": "PENDING" },
-    { "n": 11, "requirement": "El filtro por funcionário muestra sólo sus servicios", "status": "PENDING" },
-    { "n": 12, "requirement": "El filtro 'Sem responsável' devuelve sólo los servicios sin responsable", "status": "PENDING" },
-    { "n": 13, "requirement": "La vista de un día muestra los servicios de esa fecha", "status": "PENDING" },
-    { "n": 14, "requirement": "La vista semanal agrupa los servicios de lunes a domingo", "status": "PENDING" },
-    { "n": 15, "requirement": "La vista mensal muestra el mes completo", "status": "PENDING" },
-    { "n": 16, "requirement": "Se puede editar el horario de un servicio", "status": "PENDING" },
-    { "n": 17, "requirement": "No se puede mover una fecha protegida sin confirmación explícita (423)", "status": "PENDING" },
-    { "n": 18, "requirement": "Asignar responsables en fecha protegida NO exige desbloquearla", "status": "PENDING" },
-    { "n": 19, "requirement": "El sistema detecta conflictos de horario antes de confirmar", "status": "PENDING" },
-    { "n": 20, "requirement": "Se puede crear una pendência sin fecha ni horario", "status": "PENDING" },
-    { "n": 21, "requirement": "Se puede mover una pendência al calendario con fecha y horario", "status": "PENDING" },
-    { "n": 22, "requirement": "La disponibilidad confirmada se distingue de la desconocida", "status": "PENDING" },
-    { "n": 23, "requirement": "La disponibilidad desconocida nunca aparece como horario libre", "status": "PENDING" },
-    { "n": 24, "requirement": "Los nombres de clientes y las direcciones siguen protegidos en la vista pública", "status": "PENDING" },
-    { "n": 25, "requirement": "Ninguna operación de escritura es posible sin autenticación (401)", "status": "PENDING" },
-    { "n": 26, "requirement": "Responsive: Android (360x800)", "status": "PENDING" },
-    { "n": 27, "requirement": "Responsive: iPhone (390x844)", "status": "PENDING" },
-    { "n": 28, "requirement": "Responsive: tablet (768x1024)", "status": "PENDING" },
-    { "n": 29, "requirement": "Responsive: escritorio (1440x900)", "status": "PENDING" },
-    { "n": 30, "requirement": "Los datos reales se conservan: 4 funcionarios, 7 clientes, 6 servicios fijos, 9 vínculos, sin duplicados ni residuos", "status": "PENDING" }
+  "runs": [
+    {
+      "id": "local-efimera-2026-12-09",
+      "date": "2026-12-09",
+      "environment": "Sandbox de Arena: PostgreSQL 18.6 EFÍMERO (embedded-postgres, cluster /tmp/pgdata) + aplicación real servida con `node server.js` en http://localhost:3000. Producción (Neon/Vercel) no se tocó.",
+      "database": "postgres://faxina@127.0.0.1:5432/faxina_e2e (aislada, sembrada con los datos reales del propietario y una cuenta administrativa temporal)",
+      "migrations": [
+        "001_core_schema",
+        "002_auth_and_security",
+        "003_clients_services_availability",
+        "004_seed_real_data_guards",
+        "005_data_api_safe_views",
+        "006_service_request_coherence",
+        "007_core_rls_reproducibility"
+      ],
+      "results": {
+        "server_suites": {
+          "harness": "tests/e2e/api-suites.mjs",
+          "total": 104,
+          "pass": 104,
+          "fail": 0,
+          "blocked": 0,
+          "suites": [
+            "s1_public 10/10",
+            "s2_auth_a 8/8",
+            "s2_auth_b 15/15",
+            "s3_crud_a 7/7",
+            "s3_crud_b 7/7",
+            "s3_crud_c 4/4",
+            "s3_crud_d 6/6",
+            "s4_security 6/6",
+            "s4_security_b 5/5",
+            "s6_clients 6/6",
+            "s6_availability 6/6",
+            "s6_protected 7/7",
+            "s7_v11 10/10",
+            "s5_cleanup 7/7"
+          ]
+        },
+        "public_surface": {
+          "harness": "tests/e2e/retired-surface.mjs",
+          "total": 12,
+          "pass": 11,
+          "fail": 0,
+          "skipped": 1,
+          "skipped_detail": "TLS/HTTP→HTTPS: sólo es verificable contra un origen https (producción); contra http://localhost se registra OMITIDO con su motivo, nunca como PASS."
+        },
+        "frontend_dom": {
+          "harness": "tests/e2e/dom-local.mjs",
+          "engine": "jsdom (DOM real, sin motor de layout)",
+          "total": 18,
+          "pass": 18,
+          "fail": 0,
+          "skipped": 0
+        },
+        "browser_playwright": {
+          "harness": "tests/e2e/browser-local.mjs",
+          "status": "PENDING",
+          "reason": "Chromium no se puede descargar en el sandbox (bloqueo B02); se ejecuta en GitHub Actions (.github/workflows/local-e2e.yml) y publica las capturas reales."
+        }
+      },
+      "artifacts": [
+        "tests/e2e/artifacts/api-report.json",
+        "tests/e2e/artifacts/surface-report.json",
+        "tests/e2e/artifacts/dom-report.json"
+      ]
+    }
   ],
-  "suites": { "server": [], "browser": [], "surface": [] }
+  "mandatory_30": [
+    {
+      "n": 1,
+      "requirement": "Login correcto permite entrar como administrador",
+      "status": "PENDING"
+    },
+    {
+      "n": 2,
+      "requirement": "Después del login se abre directamente la agenda semanal",
+      "status": "PENDING"
+    },
+    {
+      "n": 3,
+      "requirement": "La agenda muestra los servicios reales de la semana (6 servicios 14–19/12/2026)",
+      "status": "PENDING"
+    },
+    {
+      "n": 4,
+      "requirement": "Se puede asignar un solo funcionário a un servicio",
+      "status": "PENDING"
+    },
+    {
+      "n": 5,
+      "requirement": "Se pueden asignar varios funcionarios a un mismo servicio",
+      "status": "PENDING"
+    },
+    {
+      "n": 6,
+      "requirement": "Se puede cambiar la asignación existente",
+      "status": "PENDING"
+    },
+    {
+      "n": 7,
+      "requirement": "Se puede retirar un funcionário asignado",
+      "status": "PENDING"
+    },
+    {
+      "n": 8,
+      "requirement": "La asignación se guarda en Neon y sobrevive a una recarga",
+      "status": "PENDING"
+    },
+    {
+      "n": 9,
+      "requirement": "La interfaz se actualiza inmediatamente tras guardar",
+      "status": "PENDING"
+    },
+    {
+      "n": 10,
+      "requirement": "La consulta pública por funcionário funciona sin iniciar sesión",
+      "status": "PENDING"
+    },
+    {
+      "n": 11,
+      "requirement": "El filtro por funcionário muestra sólo sus servicios",
+      "status": "PENDING"
+    },
+    {
+      "n": 12,
+      "requirement": "El filtro 'Sem responsável' devuelve sólo los servicios sin responsable",
+      "status": "PENDING"
+    },
+    {
+      "n": 13,
+      "requirement": "La vista de un día muestra los servicios de esa fecha",
+      "status": "PENDING"
+    },
+    {
+      "n": 14,
+      "requirement": "La vista semanal agrupa los servicios de lunes a domingo",
+      "status": "PENDING"
+    },
+    {
+      "n": 15,
+      "requirement": "La vista mensal muestra el mes completo",
+      "status": "PENDING"
+    },
+    {
+      "n": 16,
+      "requirement": "Se puede editar el horario de un servicio",
+      "status": "PENDING"
+    },
+    {
+      "n": 17,
+      "requirement": "No se puede mover una fecha protegida sin confirmación explícita (423)",
+      "status": "PENDING"
+    },
+    {
+      "n": 18,
+      "requirement": "Asignar responsables en fecha protegida NO exige desbloquearla",
+      "status": "PENDING"
+    },
+    {
+      "n": 19,
+      "requirement": "El sistema detecta conflictos de horario antes de confirmar",
+      "status": "PENDING"
+    },
+    {
+      "n": 20,
+      "requirement": "Se puede crear una pendência sin fecha ni horario",
+      "status": "PENDING"
+    },
+    {
+      "n": 21,
+      "requirement": "Se puede mover una pendência al calendario con fecha y horario",
+      "status": "PENDING"
+    },
+    {
+      "n": 22,
+      "requirement": "La disponibilidad confirmada se distingue de la desconocida",
+      "status": "PENDING"
+    },
+    {
+      "n": 23,
+      "requirement": "La disponibilidad desconocida nunca aparece como horario libre",
+      "status": "PENDING"
+    },
+    {
+      "n": 24,
+      "requirement": "Los nombres de clientes y las direcciones siguen protegidos en la vista pública",
+      "status": "PENDING"
+    },
+    {
+      "n": 25,
+      "requirement": "Ninguna operación de escritura es posible sin autenticación (401)",
+      "status": "PENDING"
+    },
+    {
+      "n": 26,
+      "requirement": "Responsive: Android (360x800)",
+      "status": "PENDING"
+    },
+    {
+      "n": 27,
+      "requirement": "Responsive: iPhone (390x844)",
+      "status": "PENDING"
+    },
+    {
+      "n": 28,
+      "requirement": "Responsive: tablet (768x1024)",
+      "status": "PENDING"
+    },
+    {
+      "n": 29,
+      "requirement": "Responsive: escritorio (1440x900)",
+      "status": "PENDING"
+    },
+    {
+      "n": 30,
+      "requirement": "Los datos reales se conservan: 4 funcionarios, 7 clientes, 6 servicios fijos, 9 vínculos, sin duplicados ni residuos",
+      "status": "PENDING"
+    }
+  ],
+  "suites": {
+    "server": [
+      {
+        "suite": "s1_public…s7_v11 (14 suites)",
+        "status": "PASS 104/104",
+        "note": "Ejecutadas de verdad contra PostgreSQL 18.6 efímero + node server.js el 2026-12-09"
+      }
+    ],
+    "browser": [],
+    "surface": [
+      {
+        "suite": "retired-surface",
+        "status": "PASS 11/11 + 1 OMITIDO (TLS)",
+        "note": "Contra la aplicación local; el control TLS corre en producción (https)"
+      }
+    ]
+  },
+  "harnesses": [
+    {
+      "file": "tests/e2e/browser-local.mjs",
+      "what": "Los 30 puntos obligatorios del cliente en navegador real (Playwright + Chromium) contra la aplicación servida por node server.js y una base de datos efímera con los datos reales del propietario.",
+      "runs_in": ".github/workflows/local-e2e.yml (job local)",
+      "mode": "emulacao (Playwright + Chromium headless) — no son dispositivos físicos",
+      "viewports": {
+        "26": "Android 360×800",
+        "27": "iPhone 390×844",
+        "28": "Tablet 768×1024",
+        "29": "Escritorio 1440×900"
+      },
+      "artifacts": [
+        "tests/e2e/artifacts/local-report.json",
+        "WORK/screenshots/*.png (evidencia publicada en el repositorio)"
+      ],
+      "status": "PENDING — escrita y verificada estáticamente; la ejecución real (Chromium + capturas) corre en Actions"
+    },
+    {
+      "file": "tests/e2e/prepare-local.mjs",
+      "what": "Prepara la base efímera: roles anonymous/authenticated, 6 migraciones, datos reales idempotentes (seedRealData) y cuenta administrativa temporal activada.",
+      "runs_in": ".github/workflows/local-e2e.yml (job local)",
+      "status": "EJECUTADO — base efímera real: núcleo pre-001 (tests/e2e/baseline-core.sql) + 7 migraciones + datos reales + cuenta temporal activada",
+      "note": "Neon ya tenía employees/tasks/assignments antes de 001 (que las endurece, no las crea). baseline-core.sql reconstruye ese estado sólo en la base de pruebas; nunca se aplica a producción ni entra en schema_migrations."
+    },
+    {
+      "file": "lib/selftest.js · suite s7_v11",
+      "what": "9 pruebas de servidor de las capacidades nuevas: indicadores (4 claves, acciones, jornada desconhecida ≠ libre, folga anula jornada, DOW vs ISODOW), filtros unassigned/client_id, asignación en fecha protegida sin desbloqueo, reenvío de vínculos sin desbloqueo vs cambio de clientes (423), separación de clientes (201 + auditoría task.split + 422×3 + 423 en el repositorio) y pendência → indicador → agendada.",
+      "runs_in": "tests/e2e/api-suites.mjs --base http://localhost:3000 (job local) y contra Neon cuando exista FAXINA_DATABASE_URL",
+      "status": "EJECUTADO — s7_v11 10/10 dentro de 104/104 contra la base efímera"
+    },
+    {
+      "file": "tests/e2e/report-comment.mjs",
+      "what": "Convierte local-report.json y api-report.json en anotaciones de Actions, comentario de PR y resumen; no inventa resultados.",
+      "runs_in": ".github/workflows/local-e2e.yml",
+      "status": "LISTO"
+    },
+    {
+      "file": "tests/e2e/browser.mjs",
+      "what": "Suíte de producción (sólo lectura, sin secretos) contra GitHub Pages y el origen de Vercel. Actualizada a la V1.1: identidad 'Agenda de Faxinas', 'Selecione seu nome' con los 4 funcionarios reales y filtro por chip, y los 5 módulos administrativos presentes pero cerrados sin sesión.",
+      "runs_in": ".github/workflows/e2e.yml",
+      "status": "PENDING"
+    },
+    {
+      "file": "tests/e2e/dom-local.mjs",
+      "what": "18 controles de la interfaz V1.1 ejecutando los módulos reales del sitio en un DOM real (jsdom) contra la aplicación en marcha y la base efímera, incluidas escrituras reales (atribuir, registrar pendência, agendar) y su limpieza.",
+      "runs_in": "local (sandbox) y .github/workflows/local-e2e.yml (paso previo a Playwright, no necesita Chromium)",
+      "artifacts": [
+        "tests/e2e/artifacts/dom-report.json"
+      ],
+      "status": "EJECUTADO — 18/18 PASS el 2026-12-09 contra http://localhost:3000"
+    },
+    {
+      "file": "tests/e2e/retired-surface.mjs",
+      "what": "Superficie pública: 13 rutas temporales retiradas (404 con y sin clave), sin fugas internas, índice /api/ con 34 endpoints, agenda y disponibilidad reales, escrituras anónimas rechazadas, cabeceras (HSTS/CSP/DENY) y coherencia del estado administrativo.",
+      "runs_in": "local (sandbox) y .github/workflows/e2e-api.yml (job surface, contra producción)",
+      "artifacts": [
+        "tests/e2e/artifacts/surface-report.json"
+      ],
+      "status": "EJECUTADO — 11 PASS + 1 OMITIDO (TLS, sólo verificable contra https) el 2026-12-09"
+    }
+  ],
+  "dom_local_evidence": {
+    "harness": "tests/e2e/dom-local.mjs",
+    "what": "Los módulos reales del sitio (app.js, calendar.js, admin.js, auth.js, api.js, dom.js, dates.js) ejecutados en un DOM real (jsdom) contra la aplicación en marcha y la base efímera: estructura, texto, atributos, eventos y escrituras reales en la base.",
+    "limit": "jsdom no tiene motor de layout: no verifica CSS aplicado, áreas táctiles ni viewports, y no produce capturas. Eso sigue viniendo de Playwright + Chromium en Actions.",
+    "mandatory_points_verified_locally": [
+      1,
+      2,
+      3,
+      4,
+      6,
+      7,
+      9,
+      13,
+      14,
+      17,
+      18,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      30
+    ],
+    "mandatory_points_pending_ci": [
+      5,
+      8,
+      10,
+      11,
+      12,
+      15,
+      16,
+      19,
+      26,
+      27,
+      28,
+      29
+    ],
+    "checks": [
+      {
+        "n": "D01",
+        "result": "PASS",
+        "detail": "Identidad pública \"Agenda de Faxinas\" en <title>, #titulo-app y #titulo-publico; sin rastro del panel V0."
+      },
+      {
+        "n": "D02",
+        "result": "PASS",
+        "detail": "\"Selecione seu nome\": Todos + Mirna/Melisa/Naty/Tony en paridad con /api/employees."
+      },
+      {
+        "n": "D03",
+        "result": "PASS",
+        "detail": "Semana de 7 días, lunes a domingo, consecutivos y con contagem por día."
+      },
+      {
+        "n": "D04",
+        "result": "PASS",
+        "detail": "Semana real 14–19/12/2026: los 6 compromissos fixos pintados, todos 🔒 protegidos."
+      },
+      {
+        "n": "D05",
+        "result": "PASS",
+        "detail": "Privacidad pública: la vista da equipe muestra \"Serviço fixo\" y ningún nombre de cliente; la base conserva 9 vínculos y 3 servicios agrupados."
+      },
+      {
+        "n": "D06",
+        "result": "PASS",
+        "detail": "Ningún horário inventado: 6 tarjetas con \"A confirmar\" y ningún HH:MM fabricado."
+      },
+      {
+        "n": "D07",
+        "result": "PASS",
+        "detail": "Servicios sin responsable marcados \"⚠️ Sem responsável\" en día y en semana."
+      },
+      {
+        "n": "D08",
+        "result": "PASS",
+        "detail": "Disponibilidad: 4 funcionários com jornada não informada, 0 celdas libres, resumen 0 día(s) livre(s)."
+      },
+      {
+        "n": "D09",
+        "result": "PASS",
+        "detail": "Vista pública de sólo lectura: sin +Agendar/atribuir/editar y sin indicadores."
+      },
+      {
+        "n": "D10",
+        "result": "PASS",
+        "detail": "Login real con la cuenta temporal efímera → la administración abre DIRECTO en la agenda semanal, otros 4 paneles ocultos."
+      },
+      {
+        "n": "D11",
+        "result": "PASS",
+        "detail": "Exactamente 5 módulos: Agenda, Funcionários, Clientes, Pendências, Configurações."
+      },
+      {
+        "n": "D12",
+        "result": "PASS",
+        "detail": "4 indicadores (today/unassigned/requests/free) con totales idénticos a /api/admin/indicators; free=0 sin jornadas."
+      },
+      {
+        "n": "D13",
+        "result": "PASS",
+        "detail": "7 botones \"+ Agendar\" (uno por día), filtros data/funcionário/cliente/sin-responsable, vistas day/week/month y gaveta de disponibilidade dentro de Funcionários."
+      },
+      {
+        "n": "D14",
+        "result": "PASS",
+        "detail": "9 clientes fixos visibles en la semana administrativa; Mirna atribuida desde la tarjeta (escritura real en la base), tarjeta actualizada y base restaurada."
+      },
+      {
+        "n": "D15",
+        "result": "PASS",
+        "detail": "Fecha protegida: cambiar el conjunto de clientes → 423; reenviar los mismos → 200; data 2026-12-14 intacta."
+      },
+      {
+        "n": "D16",
+        "result": "PASS",
+        "detail": "Separar clientes exige confirmación: sin selección → rechazado; todos marcados → rechazado; vínculos y servicios del día intactos."
+      },
+      {
+        "n": "D17",
+        "result": "PASS",
+        "detail": "Pendência registrada por la UI → fila con data-request-id y botón \"Agendar\" → agendada el 2026-12-21 sin horário inventado (aviso \"Nenhum horário livre confirmado\")."
+      },
+      {
+        "n": "D18",
+        "result": "PASS",
+        "detail": "Limpieza: 1 tarea y 1 pendência del arnés eliminadas, 1 sesión cerrada; datos reales intactos (4 funcionários, 7 clientes, 6 servicios 🔒, 9 vínculos, 0 asignaciones)."
+      }
+    ]
+  }
 }

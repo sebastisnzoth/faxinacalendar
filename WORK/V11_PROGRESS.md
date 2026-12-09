@@ -57,3 +57,176 @@ queda pendiente. No se reinician fases terminadas.
   `employee_ids` y `client_ids`, `POST /api/admin/requests/:id/convert`,
   `GET /api/admin/availability-grid`, `GET /api/admin/conflicts`, `GET /api/calendar`
   con `employee_id`, `GET /api/employees`.
+
+### 2026-12-09 — interfaz V1.1 terminada + arneses de prueba reales
+
+**Interfaz (commit `9e27152`)**
+
+* `site/index.html`, `app.css` (1224→1231 líneas), `calendar.js`, `admin.js` (2429 líneas),
+  `app.js`, `dates.js`, `api.js` reescritos/patcheados para la agenda semanal V1.1 con
+  5 módulos (Agenda, Funcionários, Clientes, Pendências, Configurações), 4 indicadores
+  clicables, cartões de servicio con atribución directa, separación de clientes y
+  pendências agendables.
+* Verificación estática cruzada: todos los `id`/`class`/`data-*` que usan las pruebas y el
+  propio código existen en el DOM real; todos los `api.<método>` usados están definidos en
+  `api.js`; imports/exports de los 7 módulos sin huecos; `eslint` en 0 errores.
+
+**Dos defectos reales encontrados al escribir las pruebas (corregidos, no simulados)**
+
+1. `lib/repo.js indicators()` — el indicador «Horários livres confirmados» consultaba
+   `employee_availability.date`, **columna que no existe** (la tabla guarda jornada semanal:
+   `weekday` + `valid_from`/`valid_until`), y comparaba con `EXTRACT(ISODOW …)` cuando el
+   sistema usa 0=domingo…6=sábado (`services.weekdayOf`, CHECK 0..6 de la migración 003).
+   En producción habría devuelto **500** en `GET /api/admin/indicators`. Ahora: `DOW`,
+   respeto de `valid_from`/`valid_until`, sólo funcionarios activos y folga de día inteiro
+   anula la jornada. Verificado por la suíte `s7_v11`.
+2. `lib/repo.js updateTask()` — `touchesSchedule` incluía `client_ids !== undefined`, así que
+   la ventana «Editar serviço» de la V1.1 (que reenvía los vínculos existentes con la nueva
+   selección múltiple) habría exigido `confirm_unlock` para **cualquier** edición de un
+   compromiso protegido 🔒, incluido cambiar sólo el título. Ahora se compara el conjunto de
+   vínculos: reenviar los mismos no es alteración de agenda (200), cambiar quién es atendido
+   sí lo es (423). Verificado por `s7_v11`.
+
+**Arnés de pruebas (nuevo)**
+
+* `tests/e2e/prepare-local.mjs` — prepara una base **efímera**: roles `anonymous`/
+  `authenticated`, 6 migraciones, datos reales idempotentes (`seedRealData`) y cuenta
+  administrativa temporal activada. No usa secretos del repositorio.
+* `tests/e2e/browser-local.mjs` — los **30 puntos obligatorios** en Chromium real contra
+  `node server.js` + base efímera: login, apertura directa de la agenda semanal, 6 servicios
+  reales 14–19/12/2026, atribución individual/múltiple/cambio/retiro, persistencia en la base,
+  actualización inmediata de interfaz e indicadores, consulta de la equipo sin sesión, filtros
+  por funcionario y «Sem responsável», vistas día/semana(lun–dom)/mes(42 celdas), edición de
+  horario, 423 en fecha protegida, atribución en fecha protegida **sin** desbloqueo, conflictos
+  de horario, pendência sin fecha → agendada, disponibilidad confirmada vs desconocida,
+  privacidad de clientes y direcciones, escritura anónima rechazada, responsive 360×800 /
+  390×844 / 768×1024 / 1440×900 y conservación de los datos reales (sin duplicados ni residuos).
+  Capturas reales en `WORK/screenshots/` e informe en `tests/e2e/artifacts/local-report.json`.
+* `lib/selftest.js` — suíte **`s7_v11`** (9 pruebas) y registro en `SUITES` +
+  `tests/e2e/api-suites.mjs` (con guardia contra suítes nuevas no listadas).
+* `tests/e2e/report-comment.mjs` — anotaciones, comentario de PR y resumen a partir de los
+  informes reales.
+* `.github/workflows/local-e2e.yml` — PostgreSQL 18 efímero (contenedor de servicio), secretos
+  generados por ejecución, `prepare-local`, `server.js`, suítes de servidor, pruebas de
+  navegador, artefactos, commit de capturas como evidencia (`[skip ci]`) y puerta final de
+  resultado.
+* `tests/e2e/browser.mjs` (producción, sólo lectura) actualizado a la V1.1: identidad
+  «Agenda de Faxinas», «Selecione seu nome» con los 4 funcionarios reales y filtro por chip
+  comparado con la API, y los 5 módulos administrativos presentes pero cerrados sin sesión.
+* `site/assets/js/admin.js` — `data-request-id` en las filas de pendências (accesibilidad,
+  automatización y depuración).
+* `site/assets/css/app.css` — `.pill--idle` (estado «Verificando…») y `.chip` a 44 px de alvo
+  táctil.
+* `package.json` 1.0.0 → **1.1.0** (+ `package-lock.json`), scripts `e2e:prepare` y
+  `e2e:browser-local`.
+
+**Pendiente**: ejecutar los arneses en Actions (en el sandbox no hay PostgreSQL ni Chromium),
+publicar (PR → merge → Pages → Vercel), verificar ambas URLs y etiquetar `v1.1.0`.
+
+---
+
+## Sesión 2026-12-09 (noche) — la V1.1 se ejecuta DE VERDAD en local: base efímera real, 104/104 y frontend real en DOM
+
+### 1. PostgreSQL 18 efímero dentro del sandbox (B03 cerrado con ejecución real, no con promesas)
+
+Hasta ahora las suites de servidor sólo podían correr en CI: el sandbox no tiene binarios de
+PostgreSQL y Neon no es alcanzable desde aquí. Se resolvió instalando `embedded-postgres`
+(PyPI, 18.6.3) en `/tmp/pgenv` y creando el cluster `/tmp/pgdata`:
+
+- rol `faxina` (LOGIN CREATEROLE CREATEDB) + base `faxina_e2e`;
+- `DATABASE_URL=postgres://faxina:…@127.0.0.1:5432/faxina_e2e` con `DATABASE_SSL=off`
+  (sólo válido para hosts en bucle local: `lib/db.js` ignora ese flag con cualquier host remoto);
+- aplicación real servida con `node server.js` en `http://localhost:3000`.
+
+Ninguna prueba tocó Neon ni Vercel. Los datos sembrados son los reales del propietario
+(4 funcionários, 7 clientes, 6 compromissos fixos 14–19/12/2026, 9 vínculos) más una cuenta
+administrativa temporal activada (`e2e_owner_local`) con contraseña efímera.
+
+### 2. `tests/e2e/baseline-core.sql` — por qué una base nueva no podía migrarse
+
+`migrations/001_core_schema.sql` **endurece** `employees`, `tasks` y `assignments`, pero no las
+crea: Neon ya las tenía cuando el repositorio se adaptó al negocio real. En una base vacía, 001
+falla con `42P01 relation "public.employees" does not exist`.
+
+`baseline-core.sql` reconstruye ese núcleo previo (id bigint sin secuencia, horario obligatorio,
+`assignments` con ON DELETE CASCADE, PK compuesta) con `CREATE TABLE IF NOT EXISTS`, y
+`prepare-local.mjs` lo aplica antes de `migrate.run()`. Es sólo para la base efímera: no entra en
+la cadena versionada (los checksums de 001…007 siguen siendo verificables) y nunca se ejecuta
+contra producción.
+
+### 3. Tres defectos REALES encontrados al ejecutar (no al escribir) las pruebas
+
+1. **`repo.splitTask()` no gravaba los vínculos del servicio nuevo.** Insertaba `tasks.client_id`
+   pero olvidaba `task_clients`, así que el cliente separado desaparecía de la navegación por
+   cliente y del cartão agrupado aunque la API respondiera `moved_client_ids` correctos.
+   Detectado por `s7_v11` ("o serviço novo tem 1 vínculo: esperado=1 obtenido=0"). Corregido con
+   `replaceTaskClients(client, newId, wanted)`.
+2. **La cadena de migraciones no era reproducible en RLS.** 002 crea las políticas y 003/005
+   protegen el resto, pero ninguna ejecuta `ALTER TABLE … ENABLE ROW LEVEL SECURITY` sobre
+   `employees`, `tasks` y `assignments`: en Neon figura activo porque se habilitó fuera de la
+   cadena. Una base construida sólo con las migraciones quedaba con las políticas inertes
+   (`s4_security`: "tablas sin RLS: assignments, employees, tasks"). Se agregó
+   **`migrations/007_core_rls_reproducibility.sql`** (idempotente, sin `FORCE ROW LEVEL
+   SECURITY`, sin tocar datos) que activa el RLS de las tres tablas y retira las políticas
+   heredadas de 002, igual que hace 005: el acceso público va por las vistas seguras `public_*`.
+   Producción ya tenía ese estado; ahora también lo tiene cualquiera que reconstruya la base.
+3. **`auth.bootstrap` podía sobrescribir una contraseña ya definida.** El rechazo de "un solo uso"
+   exigía `password_hash && bootstrap_used_at`; una cuenta aprovisionada por otra vía (la cuenta
+   temporal de pruebas, o cualquier aprovisionamiento futuro) aceptaba el token y cambiaba la
+   contraseña en silencio con HTTP 200. Ahora basta `password_hash` para devolver 409
+   (`already_activated` en los detalles). Efecto colateral corregido de paso: la suíte dejaba la
+   cuenta temporal con otra contraseña y rompía el login del arnés siguiente.
+
+### 4. Portabilidad de los arneses (una base efímera no se llama como Neon)
+
+- `prepare-local.mjs`: los bloques `DO` no aceptan parámetros de enlace (`bind message supplies 1
+  parameters…`) → SQL estático; y crear un rol con CREATEROLE **no** otorga membresía, así que se
+  hace `GRANT anonymous, authenticated TO <operador>` (en Neon el rol de la aplicación ya es
+  miembro de todos). Sin eso, `SET ROLE anonymous` de `s4_security` fallaba con 42501.
+- `lib/selftest.js`: el rol de la aplicación se lee del entorno (`current_user` antes del
+  `SET ROLE`) en vez de suponer `neondb_owner`; y las cuentas administrativas legítimas se derivan
+  de `ADMIN_USER` + la sembrada por 002 (`adminfaxina`) en vez de exigir exactamente 1. Cualquier
+  otra cuenta sigue siendo residuo y falla.
+- `retired-surface.mjs`: el control TLS se registra **OMITIDO con su motivo** cuando BASE es
+  `http://localhost` (nunca como PASS) y corre contra producción en el job `surface`; el usuario
+  administrativo esperado sale de `ADMIN_USER`; y la identidad de la raíz ahora es la V1.1
+  ("Agenda de Faxinas" + `#calendario`), no el nombre del panel V0.
+
+### 5. Nuevo arnés: `tests/e2e/dom-local.mjs` — el frontend real, sin Chromium
+
+Chromium sigue sin poder descargarse en el sandbox, pero eso ya no impide verificar la interfaz:
+el arnés carga `site/index.html` en un DOM real (jsdom) e importa los módulos verdaderos del sitio
+(`app.js` → `api.js`, `auth.js`, `calendar.js`, `admin.js`, `dom.js`, `dates.js`) contra la
+aplicación en marcha y la base efímera. No hay mocks: cada assert sale de lo que el código pintó
+después de hablar con la API real, y las pruebas que escriben (atribuir, registrar pendência,
+agendar) borran lo suyo al final.
+
+Límite declarado sin rodeos: jsdom no tiene motor de layout, así que **no** verifica CSS aplicado,
+áreas táctiles ni viewports, y **no** produce capturas. Eso sigue viniendo de Playwright +
+Chromium en GitHub Actions (`browser-local.mjs`, 30 puntos obligatorios + `WORK/screenshots/`).
+
+### 6. Resultados reales de esta sesión (informes en `tests/e2e/artifacts/`)
+
+| Arnés | Resultado |
+| --- | --- |
+| `api-suites.mjs` (14 suites de servidor, incluida `s7_v11`) | **104/104 PASS**, 0 fail, 0 blocked |
+| `retired-surface.mjs` (superficie pública) | **11 PASS + 1 OMITIDO** (TLS: sólo contra https) |
+| `dom-local.mjs` (frontend real en DOM) | **18/18 PASS** |
+| `browser-local.mjs` (Playwright + Chromium, 30 puntos + capturas) | **PENDIENTE de Actions** (Chromium imposible en el sandbox) |
+
+Puntos obligatorios del cliente con evidencia local ya: 1, 2, 3, 4, 6, 7, 9, 13, 14, 17, 18, 20,
+21, 22, 23, 24, 25 y 30. Los que siguen pendientes del navegador real: 5, 8, 10, 11, 12, 15, 16,
+19 y los cuatro responsivos (26–29).
+
+### 7. Calidad del repositorio
+
+`eslint.config.mjs` deja de vivir en `/tmp` y entra en el repo (con `sourceType: module` para
+`.mjs`), junto a `eslint` y `jsdom` como devDependencies y el script `npm run lint`
+(**exit 0** sobre `lib`, `backend`, `site`, `scripts` y `tests`). Los cuatro workflows validan
+con `js-yaml` y todos los arneses con `node --check`.
+
+### 8. Pendiente inmediato
+
+Publicar: commit + push de la rama, PR con la evidencia, ejecución real de `local-e2e.yml`
+(Chromium + capturas) y de las suites contra producción, despliegue de Pages y Vercel, y etiqueta
+`v1.1.0` sólo si los controles críticos pasan.

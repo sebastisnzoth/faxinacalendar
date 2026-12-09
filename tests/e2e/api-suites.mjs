@@ -23,7 +23,7 @@ function argValue(flag, fallback) {
 const ALL_SUITES = [
   's1_public', 's2_auth_a', 's2_auth_b', 's3_crud_a', 's3_crud_b', 's3_crud_c',
   's3_crud_d', 's4_security', 's4_security_b', 's6_clients', 's6_availability',
-  's6_protected', 's5_cleanup',
+  's6_protected', 's7_v11', 's5_cleanup',
 ];
 const BASE = argValue('--base', 'https://faxinacalendar-backend.vercel.app');
 const SUITES = argValue('--suites', ALL_SUITES.join(','))
@@ -58,6 +58,13 @@ if (!DATABASE_URL) {
 // lib/config lê o ambiente no require: asignar antes de carregar o módulo.
 process.env.DATABASE_URL = DATABASE_URL;
 const selftest = require('../../lib/selftest.js');
+
+// Guardia contra el olvido: si lib/selftest.js añade una suite, este runner debe
+// conocerla (s5_cleanup siempre al final, porque hace la limpieza global).
+const missingSuites = Object.keys(selftest.SUITES).filter((name) => !ALL_SUITES.includes(name));
+if (missingSuites.length) {
+  console.log(`::warning title=suites desconocidas::${missingSuites.join(', ')} existen en lib/selftest.js pero no en ALL_SUITES`);
+}
 
 const all = [];
 const summaries = [];

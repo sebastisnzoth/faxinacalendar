@@ -130,6 +130,8 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .pill__dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+/* Estado inicial ("Verificando…"): neutro, nunca confundido com conectado ou em erro. */
+.pill--idle { background: var(--gray-100); color: var(--gray-700); border-color: var(--gray-200); }
 .pill--ok { background: var(--free-soft); color: #065f46; border-color: #a7f3d0; }
 .pill--loading { background: var(--gray-100); color: var(--gray-700); }
 .pill--offline { background: var(--warning-50); color: var(--warning); border-color: #fde68a; }
@@ -241,7 +243,8 @@ h1, h2, h3, p { margin: 0; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
+  /* alvo táctil: 44 px também nas fichas compactas (janelas de atribuição e agendamento) */
+  min-height: 44px;
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--gray-200);
@@ -1095,6 +1098,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .staff-day__unknown { font-size: 0.82rem; font-weight: 700; color: #64748b; }
 
 .staff-svc {
+  min-height: 44px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

@@ -1,0 +1,199 @@
+name: E2E local (aplicación real + base efímera + Chromium)
+
+# Pruebas REALES de la V1.1 sin tocar producción:
+#   1. un PostgreSQL 18 EFÍMERO (contenedor de servicio del runner) recibe el mismo
+#      esquema, las mismas migraciones y los mismos datos reales que Neon;
+#   2. la aplicación real se sirve con `node server.js` en el propio runner;
+#   3. las suites de servidor (lib/selftest.js, incluida la nueva s7_v11) y las
+#      pruebas de navegador (Playwright + Chromium) corren contra esa instancia;
+#   4. las capturas se guardan en WORK/screenshots/ como evidencia y el informe se
+#      publica en el PR.
+# No usa secretos del repositorio: la contraseña de la cuenta temporal se genera en
+# cada ejecución y nunca se imprime. Neon y Vercel no participan en este flujo.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, 'arena/**']
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: local-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local:
+    name: PostgreSQL efímero + server.js + Chromium (emulación)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: faxina
+          # Contraseña de un contenedor que sólo vive dentro de este runner.
+          POSTGRES_PASSWORD: faxina-efimera-local
+          POSTGRES_DB: faxina_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U faxina -d faxina_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgres://faxina:faxina-efimera-local@localhost:5432/faxina_e2e
+      ADMIN_USER: e2e_owner_local
+      E2E_ADMIN_USER: e2e_owner_local
+      ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      PORT: '3000'
+      NODE_ENV: test
+      # Sólo tiene efecto con un host en bucle local: el contenedor efímero no sirve TLS.
+      # Con cualquier host remoto (Neon, Vercel) lib/db.js lo ignora y exige TLS.
+      DATABASE_SSL: 'off'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Instalar Playwright + Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.49.1 > /tmp/pw-npm.log 2>&1
+          if [ ! -d node_modules/playwright ]; then
+            echo "::error title=install-npm::$(tail -n 6 /tmp/pw-npm.log | tr '\n' ' ' | cut -c1-500)"
+            exit 1
+          fi
+          npx playwright install --with-deps chromium > /tmp/pw-browser.log 2>&1 \
+            || npx playwright install chromium >> /tmp/pw-browser.log 2>&1
+          if ! node -e "require('playwright').chromium.launch({ args: ['--no-sandbox'] }).then((b) => b.close()).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); })"; then
+            echo "::error title=install-chromium::$(tail -n 8 /tmp/pw-browser.log | tr '\n' ' ' | cut -c1-500)"
+            exit 1
+          fi
+          echo "Playwright + Chromium listos."
+
+      - name: Generar secretos efímeros de esta ejecución
+        run: |
+          echo "SESSION_PEPPER=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "ADMIN_BOOTSTRAP_TOKEN=FXN-$(openssl rand -hex 12)" >> "$GITHUB_ENV"
+          echo "E2E_ADMIN_PASSWORD=$(openssl rand -hex 20)" >> "$GITHUB_ENV"
+          echo "Secretos efímeros generados (no se imprimen)."
+
+      - name: Preparar la base efímera (esquema + migraciones + datos reales + cuenta temporal)
+        run: node tests/e2e/prepare-local.mjs
+
+      - name: Arrancar la aplicación real (server.js)
+        run: |
+          nohup node server.js > /tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          ok=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health > /tmp/health.json 2>/dev/null; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error title=servidor::no respondió /api/health en 60 s"
+            tail -n 40 /tmp/server.log
+            exit 1
+          fi
+          cat /tmp/health.json
+
+      - name: Suites de servidor (lib/selftest.js, incluida s7_v11)
+        id: api
+        continue-on-error: true
+        run: node tests/e2e/api-suites.mjs --base http://localhost:3000
+
+      - name: Superficie pública (rutas retiradas, cabeceras, agenda y disponibilidad reales)
+        id: surface
+        continue-on-error: true
+        run: node tests/e2e/retired-surface.mjs --base http://localhost:3000
+
+      # DOM real (jsdom) con los módulos verdaderos del sitio: estructura, texto,
+      # eventos e integración con la API. No necesita Chromium, así que corre siempre;
+      # el layout, las áreas táctiles y las capturas vienen del paso siguiente.
+      - name: "Frontend real en DOM (jsdom): 18 controles de la interfaz V1.1"
+        id: dom
+        continue-on-error: true
+        run: node tests/e2e/dom-local.mjs --base http://localhost:3000
+
+      - name: Pruebas de navegador (30 puntos obligatorios + capturas)
+        run: node tests/e2e/browser-local.mjs --base http://localhost:3000
+
+      - name: Publicar informe (anotaciones + comentario de PR + resumen)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tests/e2e/report-comment.mjs
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -f /tmp/local-e2e-comment.md ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/local-e2e-comment.md --edit-last \
+              || gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/local-e2e-comment.md
+          fi
+          if [ -f /tmp/local-e2e-summary.md ]; then cat /tmp/local-e2e-summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Subir informe y capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v11-local-e2e-${{ github.run_number }}
+          path: |
+            tests/e2e/artifacts/local-report.json
+            tests/e2e/artifacts/api-report.json
+            tests/e2e/artifacts/dom-report.json
+            tests/e2e/artifacts/surface-report.json
+            WORK/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Guardar las capturas en el repositorio como evidencia
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          git config user.name "Arena Agent"
+          git config user.email "agent@arena.ai"
+          git add WORK/screenshots
+          if git diff --cached --quiet; then
+            echo "Sin capturas nuevas que guardar."
+            exit 0
+          fi
+          git commit -m "test(v11): capturas reales de las pruebas de navegador (base efímera) [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
+
+      - name: Registro del servidor
+        if: always()
+        run: |
+          echo "----- /tmp/server.log (últimas 120 líneas) -----"
+          tail -n 120 /tmp/server.log || true
+          if [ -f /tmp/server.pid ]; then kill "$(cat /tmp/server.pid)" 2>/dev/null || true; fi
+
+      - name: Resultado final
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null);
+            const api = read("tests/e2e/artifacts/api-report.json");
+            const browser = read("tests/e2e/artifacts/local-report.json");
+            const dom = read("tests/e2e/artifacts/dom-report.json");
+            const surface = read("tests/e2e/artifacts/surface-report.json");
+            const fails = (report, ok) => (report && report.results ? report.results.filter((r) => !ok(r)).length : -1);
+            const apiFails = api && api.results ? fails(api, (r) => r.status === "PASS") : (api && api.status === "BLOCKED" ? 0 : -1);
+            const browserFails = fails(browser, (r) => r.status !== "FAIL");
+            const domFails = fails(dom, (r) => r.status !== "FAIL");
+            const surfaceFails = fails(surface, (r) => r.status !== "FAIL");
+            console.log("servidor=" + apiFails + " navegador=" + browserFails + " dom=" + domFails + " superficie=" + surfaceFails);
+            if ([apiFails, browserFails, domFails, surfaceFails].some((n) => n !== 0)) process.exit(1);
+          '

@@ -1085,7 +1085,12 @@ function requestRow(item, reload) {
   const when = item.preferred_date
     ? `${dates.formatMedium(item.preferred_date)}${item.preferred_start ? ` • ${item.preferred_start}–${item.preferred_end}` : ' • horário a confirmar'}`
     : 'Sem data preferida';
-  return el('div', { class: 'row-item row-item--pendente', 'data-status': item.status }, [
+  // data-request-id: identifica a linha (acessibilidade, automação e depuração).
+  return el('div', {
+    class: 'row-item row-item--pendente',
+    'data-status': item.status,
+    'data-request-id': String(item.id),
+  }, [
     el('div', { class: 'row-item__main' }, [
       el('span', { class: 'row-item__dot', style: { background: '#f59e0b' } }),
       el('div', {}, [
@@ -1111,6 +1116,7 @@ function requestRow(item, reload) {
           class: 'btn btn--primary btn--sm',
           type: 'button',
           'data-action': 'schedule-request',
+          'data-request-id': String(item.id),
           text: 'Agendar',
           title: 'Mover esta pendência para o calendário escolhendo data e horário',
           onClick: () => convertModal({ request: item, onSaved: reload }),
