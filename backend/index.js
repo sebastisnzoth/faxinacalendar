@@ -60,13 +60,16 @@ async function handle(req, res, url) {
     const payload = validate.requestPayload({
       contact_name: name,
       description: 'Reserva recebida de Bertha — ' + kind,
-      notes: [address ? 'Endereço: ' + address : '', notes].filter(Boolean).join('\n'),
+      notes: [address ? 'Endereço: ' + address : '', body.responsaveis ? 'Responsáveis sugeridos: ' + validate.str(body.responsaveis, 'responsaveis', { max: 200 }) : '', notes].filter(Boolean).join('\n'),
       preferred_date: body.data || null,
       preferred_start: body.inicio || null,
       preferred_end: body.fim || null,
       status: 'novo', priority: 'normal',
     });
-    const created = await services.createRequest(payload, { actor: 'bertha' });
+    const key = String(body.request_id || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) throw new HttpError(422, 'Identificador inválido.');
+    const fingerprint = digest(JSON.stringify(payload)).toString('hex');
+    const created = await services.createRequest(payload, { actor: 'bertha', idempotencyKey: key, fingerprint });
     return sendJson(res, 201, { id: created.id, status: 'novo' });
   }
 
