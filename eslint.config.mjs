@@ -54,6 +54,9 @@ export default [
         matchMedia: 'readonly', requestAnimationFrame: 'readonly', HTMLElement: 'readonly', Node: 'readonly',
         CustomEvent: 'readonly', Event: 'readonly', Blob: 'readonly', FormData: 'readonly', alert: 'readonly',
         confirm: 'readonly', crypto: 'readonly', history: 'readonly', screen: 'readonly',
+        // Service Worker (site/reservas/sw.js): entorno propio, sin acceso al DOM.
+        self: 'readonly', caches: 'readonly', clients: 'readonly', Response: 'readonly',
+        Request: 'readonly', Headers: 'readonly',
       },
     },
     rules: { 'no-undef': 'error' },
@@ -68,6 +71,7 @@ export default [
         document: 'readonly', window: 'readonly', navigator: 'readonly', sessionStorage: 'readonly',
         localStorage: 'readonly', fetch: 'readonly', getComputedStyle: 'readonly', console: 'readonly',
         process: 'readonly', require: 'readonly', URL: 'readonly', URLSearchParams: 'readonly',
+        caches: 'readonly', crypto: 'readonly', location: 'readonly',
       },
     },
   },

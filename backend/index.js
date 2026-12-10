@@ -4,6 +4,8 @@ const config = require('../lib/config');
 const repo = require('../lib/repo');
 const services = require('../lib/services');
 const auth = require('../lib/auth');
+const bertha = require('../lib/bertha');
+const crypto = require('node:crypto');
 const validate = require('../lib/validate');
 const { HttpError, applyCors, readBody, sendJson, clientIp } = require('../lib/http');
 
@@ -34,6 +36,21 @@ function respond(req, res, url, status, payload) {
   sendJson(res, status, payload);
 }
 
+/* Responsables SUGERIDOS por Bertha: ids de empleados activos reales.
+   Sugerencias, nunca asignaciones: no tocan tasks ni assignments. */
+async function berthaSuggested(raw) {
+  if (raw === undefined || raw === null || raw === '') return { ids: [], names: [] };
+  if (!Array.isArray(raw)) throw new HttpError(422, 'Responsáveis sugeridos: lista inválida.', { field: 'responsaveis' });
+  if (raw.length > 10) throw new HttpError(422, 'Responsáveis sugeridos: lista inválida.', { field: 'responsaveis' });
+  const ids = raw.map((value) => validate.intId(value, 'responsaveis'));
+  const employees = await repo.listEmployees({});
+  const active = new Map(employees.filter((e) => e.active).map((e) => [Number(e.id), e.name]));
+  const unknown = ids.filter((id) => !active.has(Number(id)));
+  if (unknown.length) throw new HttpError(422, 'Responsável sugerido inexistente o inativo.', { field: 'responsaveis' });
+  const unique = [...new Set(ids.map(Number))];
+  return { ids: unique, names: unique.map((id) => active.get(id)) };
+}
+
 /* ------------------------------------------------------------------ rotas */
 
 async function handle(req, res, url) {
@@ -42,36 +59,76 @@ async function handle(req, res, url) {
   const method = req.method.toUpperCase();
   const query = url.searchParams;
 
-  // Dedicated write-only credential. Never accept it on administrative routes.
+  /* ------------------------------------------------- reservas de Bertha */
+  /* Credencial propia de escritura, nunca válida en rutas administrativas.
+     El código se introduce una sola vez: abre una sesión revocable (cookie
+     HttpOnly/Secure/SameSite=None + hash en base). También se acepta el
+     Bearer para integraciones sin navegador. */
+
+  if (route === '/reservas/session' && method === 'POST') {
+    const body = await readBody(req, 4096);
+    const result = await bertha.startSession(req, String(body.key ?? body.codigo ?? ''));
+    res.setHeader('Set-Cookie', result.cookie);
+    return sendJson(res, 200, { active: true, expires_at: result.session.expires_at });
+  }
+
+  if (route === '/reservas/session' && method === 'GET') {
+    const session = await bertha.currentSession(req);
+    if (!session) throw new HttpError(401, 'Sessão expirada. Informe o código novamente.');
+    return sendJson(res, 200, { active: true, expires_at: session.expires_at });
+  }
+
+  if (route === '/reservas/logout' && (method === 'POST' || method === 'GET')) {
+    const result = await bertha.logout(req);
+    res.setHeader('Set-Cookie', bertha.clearCookie());
+    return sendJson(res, 200, result);
+  }
+
   if (route === '/reservas' && method === 'POST') {
-    const crypto = require('node:crypto');
-    const expected = process.env.BERTHA_RESERVATION_KEY || '';
-    if (expected.length < 32) throw new HttpError(503, 'Envio direto ainda não configurado.');
-    const supplied = String(req.headers.authorization || '');
-    const digest = (value) => crypto.createHash('sha256').update(value).digest();
-    if (!crypto.timingSafeEqual(digest(supplied), digest('Bearer ' + expected))) {
-      throw new HttpError(401, 'Código de acesso inválido.');
-    }
+    await bertha.authorizeReservation(req);
     const body = await readBody(req, 8192);
     const name = validate.str(body.cliente, 'cliente', { required: true, max: 150 });
     const address = validate.str(body.endereco ?? '', 'endereco', { max: 300 });
     const notes = validate.str(body.obs ?? '', 'obs', { max: 1000 });
-    const kind = validate.oneOf(body.tipo, 'tipo', ['Extra', 'Cliente fixo'], { required: true });
+    const kind = validate.oneOf(body.tipo, 'tipo', ['extra', 'cliente fixo'], { required: true });
+    const kindLabel = kind === 'extra' ? 'Extra' : 'Cliente fixo';
+    const suggested = await berthaSuggested(body.responsaveis);
     const payload = validate.requestPayload({
       contact_name: name,
-      description: 'Reserva recebida de Bertha — ' + kind,
-      notes: [address ? 'Endereço: ' + address : '', body.responsaveis ? 'Responsáveis sugeridos: ' + validate.str(body.responsaveis, 'responsaveis', { max: 200 }) : '', notes].filter(Boolean).join('\n'),
+      description: 'Reserva recebida de Bertha — ' + kindLabel,
+      notes: [
+        address ? 'Endereço: ' + address : '',
+        suggested.names.length ? 'Responsáveis sugeridos: ' + suggested.names.join(', ') : '',
+        notes,
+      ].filter(Boolean).join('\n'),
       preferred_date: body.data || null,
       preferred_start: body.inicio || null,
       preferred_end: body.fim || null,
       status: 'novo', priority: 'normal',
     });
+    payload.origin = 'bertha';
+    payload.suggested_employee_ids = suggested.ids.length ? suggested.ids : null;
     const key = String(body.request_id || '');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) throw new HttpError(422, 'Identificador inválido.');
-    const fingerprint = digest(JSON.stringify(payload)).toString('hex');
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
     const created = await services.createRequest(payload, { actor: 'bertha', idempotencyKey: key, fingerprint });
-    return sendJson(res, 201, { id: created.id, status: 'novo' });
+    return sendJson(res, 201, { id: created.id, status: 'novo', replayed: Boolean(created.replayed) });
   }
+
+  /* Sesiones de Bertha: listado y revocación, sólo administración. */
+  if (route === '/admin/bertha-sessions' && method === 'GET') {
+    await auth.requireAdmin(req);
+    const sessions = await bertha.listSessions();
+    return sendJson(res, 200, { sessions });
+  }
+
+  if (parts[0] === 'admin' && parts[1] === 'bertha-sessions' && parts.length === 3 && method === 'DELETE') {
+    await auth.requireAdmin(req);
+    const revoked = await bertha.revokeSession(parts[2], 'admin');
+    if (!revoked) throw new HttpError(404, 'Sessão não encontrada ou já revogada.');
+    return sendJson(res, 200, { revoked: true });
+  }
+
 
   /* ---------------------------------------------------------- públicos */
 
