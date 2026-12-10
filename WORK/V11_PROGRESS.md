@@ -420,3 +420,24 @@ sólo quedaba una premisa caduca más, la (6): al limpiar el filtro de funcionar
 activo pasa a ser «Todos» —V1.0 no tenía ese chip y la aserción esperaba cero chips
 activos—. Ahora se exige exactamente la semántica V1.1: ningún chip de funcionario activo
 y el chip «Todos» activo. `local-e2e` del mismo PR: **success** (check 18 estable).
+
+### 11. Cierre: producción verificada y etiqueta v1.1.0
+
+Con el PR #3 fusionado (`cf5d486`, y `4f2c948` con las capturas del run), los cuatro
+workflows del push a `main` quedaron en verde: `local-e2e` (30/30 Chromium + 105/105
+servidor + 18/18 DOM + superficie 12+1), `e2e-api` (BLOCKED honesto, sin secreto),
+`Publish calendar` (Pages) y —lo que la puerta de versión llevaba dos rondas
+posponiendo— `e2e.yml` con **total=64 pass=64 fail=0 blocked=0** contra los **dos**
+orígenes de producción ya en V1.1.
+
+Vercel promocionó `dpl_7FhiRDyHissS9zodKaTWCvoqmi75` (cf5d486) y
+`dpl_FjV2Zn6t2GUZJS7YszbNx4DFWhtX` (4f2c948), ambas **READY/PROMOTED**; `GET
+/api/health` sigue en `1.1.0` y la agenda pública conserva los 6 servicios protegidos y
+los 4 funcionarios. La cuenta del propietario quedó activada por el propio propietario
+(2026-12-09T20:33:04Z, token consumido, `bootstrap_available: false`): ninguna prueba la
+tocó jamás. Pendiente operativo único, documentado en DEPLOYMENT.md §7–§8: aplicar
+`npm run migrate` en Neon desde el entorno del operador (el sandbox no alcanza su TLS y
+el job `e2e-api` carece del secreto) y revocar `ADMIN_BOOTSTRAP_TOKEN` en Vercel.
+
+Etiqueta `v1.1.0` sobre el commit desplegado; este documento y
+`WORK/V11_TEST_RESULTS.json` quedan como informe final.
