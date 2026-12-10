@@ -5,9 +5,9 @@
     "pass": 12,
     "fail": 0,
     "skipped": 1,
-    "duration_ms": 114,
+    "duration_ms": 151,
     "base": "http://localhost:3000",
-    "finished_at": "2026-12-10T02:27:37.158Z"
+    "finished_at": "2026-12-10T02:41:02.410Z"
   },
   "results": [
     {
