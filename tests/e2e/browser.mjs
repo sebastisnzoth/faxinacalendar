@@ -947,7 +947,8 @@ async function main() {
           color: cards[0] ? globalThis.getComputedStyle(cards[0]).borderLeftColor : null,
         };
       });
-      if (day.total !== 1) throw new Error(`serviços em ${REAL_DAY}: ${day.total}, esperado 1`);
+      const dayTasks = weekTasks.filter((t) => t.date === REAL_DAY).length;
+      if (day.total !== dayTasks) throw new Error(`serviços em ${REAL_DAY}: ${day.total}, a API tem ${dayTasks}`);
       if (day.badges !== day.total) throw new Error(`cartões sem insígnia de tipo de serviço: ${day.total - day.badges}`);
       if (day.protected !== day.total) throw new Error('o cartão do dia não está marcado como data protegida');
       if (day.timePending !== day.total) throw new Error('o cartão do dia não está marcado como horário por confirmar');
@@ -955,7 +956,7 @@ async function main() {
       if (!day.color || day.color === 'rgba(0, 0, 0, 0)') throw new Error('o cartão do serviço fixo não tem cor de destaque');
       if (day.color !== week.fixedColor) throw new Error(`a cor do serviço fixo não é consistente entre vistas: dia=${day.color} semana=${week.fixedColor}`);
       await shot(page, `${target.key}-desktop-servicos.png`);
-      return `mês: ${month.chips} chips, ${month.fixed} fixos, ${month.protected} protegidos, 0 extra · semana: ${week.total} mini-tarefas (${week.fixed} fixas, ${week.protected} protegidas, ${week.pending} "a confirmar", ${week.lockGlyphs} 🔒) · dia: insígnia fixo + cadeado + horário a confirmar · cor fixo=${day.color} (igual nas duas vistas)`;
+      return `mês: ${month.chips} chips, ${month.fixed} fixos, ${month.protected} protegidos, ${month.extra} extra · semana: ${week.total} mini-tarefas (${week.fixed} fixas, ${week.protected} protegidas, ${week.pending} "a confirmar", ${week.lockGlyphs} 🔒) · dia: insígnia fixo + cadeado + horário a confirmar · cor fixo=${day.color} (igual nas duas vistas)`;
     });
 
     /* ------------------------------- responsivo: Android e iPhone (emulación) */
