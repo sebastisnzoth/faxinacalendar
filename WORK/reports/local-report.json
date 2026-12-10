@@ -2,8 +2,8 @@
   "suite": "browser-local",
   "base": "http://localhost:3000",
   "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-  "tag": "[E2E]-LYOO1D",
-  "generated_at": "2026-12-10T02:52:46.142Z",
+  "tag": "[E2E]-LZ2EBJ",
+  "generated_at": "2026-12-10T03:03:28.727Z",
   "summary": {
     "total": 30,
     "pass": 30,
@@ -32,7 +32,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:23.960Z"
+      "at": "2026-12-10T03:03:04.567Z"
     },
     {
       "n": 1,
@@ -42,7 +42,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:24.751Z"
+      "at": "2026-12-10T03:03:05.345Z"
     },
     {
       "n": 2,
@@ -52,7 +52,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:25.164Z"
+      "at": "2026-12-10T03:03:05.842Z"
     },
     {
       "n": 3,
@@ -62,7 +62,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:25.704Z"
+      "at": "2026-12-10T03:03:06.514Z"
     },
     {
       "n": 4,
@@ -72,7 +72,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:26.621Z"
+      "at": "2026-12-10T03:03:07.558Z"
     },
     {
       "n": 5,
@@ -82,7 +82,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:27.330Z"
+      "at": "2026-12-10T03:03:08.264Z"
     },
     {
       "n": 6,
@@ -92,7 +92,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:28.018Z"
+      "at": "2026-12-10T03:03:08.986Z"
     },
     {
       "n": 7,
@@ -102,7 +102,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:29.069Z"
+      "at": "2026-12-10T03:03:10.065Z"
     },
     {
       "n": 8,
@@ -112,7 +112,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:30.096Z"
+      "at": "2026-12-10T03:03:11.063Z"
     },
     {
       "n": 9,
@@ -122,7 +122,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:31.353Z"
+      "at": "2026-12-10T03:03:12.398Z"
     },
     {
       "n": 10,
@@ -132,7 +132,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:31.618Z"
+      "at": "2026-12-10T03:03:12.702Z"
     },
     {
       "n": 11,
@@ -142,7 +142,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:31.808Z"
+      "at": "2026-12-10T03:03:12.930Z"
     },
     {
       "n": 12,
@@ -152,7 +152,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:32.437Z"
+      "at": "2026-12-10T03:03:13.623Z"
     },
     {
       "n": 13,
@@ -162,7 +162,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:32.970Z"
+      "at": "2026-12-10T03:03:14.249Z"
     },
     {
       "n": 14,
@@ -172,7 +172,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:33.353Z"
+      "at": "2026-12-10T03:03:14.677Z"
     },
     {
       "n": 15,
@@ -182,7 +182,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:33.897Z"
+      "at": "2026-12-10T03:03:15.293Z"
     },
     {
       "n": 16,
@@ -192,7 +192,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:34.903Z"
+      "at": "2026-12-10T03:03:16.354Z"
     },
     {
       "n": 17,
@@ -202,7 +202,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:35.993Z"
+      "at": "2026-12-10T03:03:17.307Z"
     },
     {
       "n": 18,
@@ -212,7 +212,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:36.675Z"
+      "at": "2026-12-10T03:03:18.042Z"
     },
     {
       "n": 19,
@@ -222,7 +222,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:37.608Z"
+      "at": "2026-12-10T03:03:19.066Z"
     },
     {
       "n": 20,
@@ -232,7 +232,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:38.478Z"
+      "at": "2026-12-10T03:03:20.067Z"
     },
     {
       "n": 21,
@@ -242,7 +242,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:39.652Z"
+      "at": "2026-12-10T03:03:21.292Z"
     },
     {
       "n": 22,
@@ -252,7 +252,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:40.334Z"
+      "at": "2026-12-10T03:03:22.006Z"
     },
     {
       "n": 23,
@@ -262,7 +262,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:40.924Z"
+      "at": "2026-12-10T03:03:22.530Z"
     },
     {
       "n": 24,
@@ -272,7 +272,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:41.075Z"
+      "at": "2026-12-10T03:03:22.718Z"
     },
     {
       "n": 25,
@@ -282,7 +282,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:41.214Z"
+      "at": "2026-12-10T03:03:22.908Z"
     },
     {
       "n": 26,
@@ -292,7 +292,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:44.142Z"
+      "at": "2026-12-10T03:03:26.539Z"
     },
     {
       "n": 27,
@@ -302,7 +302,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:44.555Z"
+      "at": "2026-12-10T03:03:26.960Z"
     },
     {
       "n": 28,
@@ -312,7 +312,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:44.949Z"
+      "at": "2026-12-10T03:03:27.374Z"
     },
     {
       "n": 29,
@@ -322,7 +322,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:45.550Z"
+      "at": "2026-12-10T03:03:28.081Z"
     },
     {
       "n": 30,
@@ -332,7 +332,7 @@
       "error": null,
       "screenshot": null,
       "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
-      "at": "2026-12-10T02:52:46.119Z"
+      "at": "2026-12-10T03:03:28.701Z"
     }
   ],
   "screenshots": [

@@ -107,7 +107,7 @@
       "n": 13,
       "requirement": "Reintento tras fallo de red: mismo request_id, sin duplicar",
       "status": "PASS",
-      "detail": "request_id 41103a8c… reutilizado → 1 fila",
+      "detail": "request_id 7d573367… reutilizado → 1 fila",
       "error": null,
       "mode": "jsdom (sin layout)"
     },
@@ -139,7 +139,7 @@
       "n": 17,
       "requirement": "Limpieza: se retiran las reservas creadas por esta prueba",
       "status": "PASS",
-      "detail": "0 residuos de [E2E]-BerthaDdomYV6TZ (4 ids creados y retirados)",
+      "detail": "0 residuos de [E2E]-BerthaDdomZ8ZBS (4 ids creados y retirados)",
       "error": null,
       "mode": "jsdom (sin layout)"
     },
