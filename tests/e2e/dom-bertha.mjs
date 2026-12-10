@@ -166,6 +166,21 @@ function fillForm(over = {}) {
   return data;
 }
 
+/* El límite real es de 10 reservas por minuto. El arnés de Chromium del mismo job
+   cierra con su prueba de límite, así que se espera a que la ventana ruede antes de
+   crear: no se debilita el límite, se evita que otro arnés falsee el resultado. */
+async function awaitQuota(label = '') {
+  for (let i = 0; i < 24; i += 1) {
+    const row = await withDb(async (client) => client.query(
+      "SELECT count(*)::int AS n FROM public.audit_log WHERE actor = 'bertha' AND action = 'request.create' AND created_at > now() - interval '1 minute'",
+    ));
+    if (row.rows[0].n === 0) return;
+    if (i === 0) console.log(`::notice title=Bertha DOM cuota::esperando ventana libre (${row.rows[0].n} reservas en el último minuto) ${label}`);
+    await tick(5000);
+  }
+  throw new Error('la ventana de 10 reservas/min no se vació en 2 minutos');
+}
+
 async function login(key = KEY) {
   qs('#codigo').value = key;
   qs('#form-acesso button[type="submit"]').click();
@@ -299,6 +314,7 @@ await check(8, 'Sólo un horario informado: se pide completar o dejar ambos en b
 });
 
 await check(9, 'Reserva completa: confirmación, PostgreSQL, origen bertha y sugeridos', async () => {
+  await awaitQuota('DB9');
   const melisa = qsa('#responsaveis .chip input').find((node) => node.dataset.employeeName === 'Melisa');
   melisa.checked = false;
   melisa.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -341,6 +357,7 @@ await check(10, '«Fazer outra reserva» limpia el formulario al instante', () =
 });
 
 await check(11, 'Datos opcionales en blanco: queda pendiente sin inventar nada', async () => {
+  await awaitQuota('DB11');
   const data = fillForm({ data: '', inicio: '', fim: '' });
   createdContacts.push(data.cliente);
   await submit();
@@ -359,6 +376,7 @@ await check(11, 'Datos opcionales en blanco: queda pendiente sin inventar nada',
 });
 
 await check(12, 'Doble clic en Enviar: un único envío y una única fila', async () => {
+  await awaitQuota('DB12');
   const data = fillForm();
   createdContacts.push(data.cliente);
   const before = requests.filter((r) => r.method === 'POST' && r.url.endsWith('/api/reservas')).length;
@@ -378,6 +396,7 @@ await check(12, 'Doble clic en Enviar: un único envío y una única fila', asyn
 });
 
 await check(13, 'Reintento tras fallo de red: mismo request_id, sin duplicar', async () => {
+  await awaitQuota('DB13');
   const data = fillForm();
   createdContacts.push(data.cliente);
   let blocked = true;

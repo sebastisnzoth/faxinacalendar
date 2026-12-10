@@ -173,17 +173,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Guardar las capturas en el repositorio como evidencia
+      - name: Guardar capturas e informes en el repositorio como evidencia
         if: always() && github.event_name != 'pull_request'
         run: |
           git config user.name "Arena Agent"
           git config user.email "agent@arena.ai"
-          git add WORK/screenshots
+          mkdir -p WORK/reports
+          cp -f tests/e2e/artifacts/*.json WORK/reports/ 2>/dev/null || true
+          git add WORK/screenshots WORK/reports
           if git diff --cached --quiet; then
             echo "Sin capturas nuevas que guardar."
             exit 0
           fi
-          git commit -m "test(v11): capturas reales de las pruebas de navegador (base efímera) [skip ci]"
+          git commit -m "test: capturas e informes reales de las pruebas (base efímera) [skip ci]"
           git push origin "HEAD:${{ github.ref_name }}"
 
       - name: Registro del servidor
