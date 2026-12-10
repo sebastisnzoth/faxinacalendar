@@ -124,14 +124,20 @@ async function gotoApp(page, base) {
  * `GET /api/calendar` cujo intervalo contém a data pedida e, só depois, pelo estado
  * "Conectado" —ou seja, por render terminado.
  */
-async function waitPublicReload(page, iso, action) {
+async function waitPublicReload(page, iso, action, employeeId) {
+  // `employeeId` (opcional) exige que la respuesta sea del filtro esperado: sin
+  // esto, una recarga ANTERIOR sin filtro que llegue tarde satisface la espera y
+  // la lectura posterior ve la vista aún sin filtrar (run 484359... github-pages).
+  const wantEmp = employeeId === undefined ? null : String(employeeId || '');
   const response = page.waitForResponse(
     (res) => {
       if (!res.url().includes('/api/calendar') || res.status() !== 200) return false;
       const params = new URL(res.url()).searchParams;
       const from = params.get('from');
       const to = params.get('to');
-      return Boolean(from && to && from <= iso && iso <= to);
+      if (!Boolean(from && to && from <= iso && iso <= to)) return false;
+      if (wantEmp !== null && (params.get('employee_id') || '') !== wantEmp) return false;
+      return true;
     },
     { timeout: 30000 },
   );
@@ -644,11 +650,11 @@ async function main() {
       // (Regra: não inventar atribuições.)
       const chosen = employees[0];
       const expected = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}&employee_id=${chosen.value}`)).json();
-      await waitPublicReload(page, REAL_WEEK.from, () => page.selectOption('#select-funcionario', chosen.value));
+      await waitPublicReload(page, REAL_WEEK.from, () => page.selectOption('#select-funcionario', chosen.value), chosen.value);
       const filtered = await page.locator('.week__day .mini-task').count();
       if (filtered !== expected.count) throw new Error(`filtro="${chosen.text}": a vista mostra ${filtered} serviço(s) e a API devolve ${expected.count}`);
 
-      await waitPublicReload(page, REAL_WEEK.from, () => page.selectOption('#select-funcionario', ''));
+      await waitPublicReload(page, REAL_WEEK.from, () => page.selectOption('#select-funcionario', ''), '');
       const restored = await page.locator('.week__day .mini-task').count();
       if (restored !== unfiltered) throw new Error(`limpar o filtro não restaurou a semana: ${restored} != ${unfiltered}`);
       const viewText = await page.textContent('#view-publico');
@@ -677,10 +683,10 @@ async function main() {
       });
       if (wrong.length) throw new Error(`chips que não coincidem com a API: ${JSON.stringify(wrong.map((w) => ({ name: w.name, api: w.color })))}`);
       const current = await page.inputValue('#input-data');
-      await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip').first().click());
+      await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip').first().click(), '');
       const active = await page.locator('#chips-funcionarios .chip.is-active').count();
       if (active !== 1) throw new Error(`chips ativos após o clique: ${active}, esperado 1`);
-      await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip.is-active').first().click());
+      await waitPublicReload(page, current, () => page.locator('#chips-funcionarios .chip.is-active').first().click(), '');
       // V1.1: limpar o filtro NÃO deixa zero chips ativos — ativa-se o chip «Todos»
       // (data-employee=""); o que tem de desaparecer é qualquer funcionário ativo.
       const empActive = await page.locator('#chips-funcionarios .chip.is-active:not([data-employee=""])').count();
