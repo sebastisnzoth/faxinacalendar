@@ -507,13 +507,17 @@ async function main() {
         counter: Number(node.querySelector('.week__day-count')?.textContent || 0),
         cards: node.querySelectorAll('.mini-task').length,
       })));
+      const api = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
+      const daysWithTasks = new Set((api.tasks || []).map((t) => t.date)).size;
       const total = perDay.reduce((sum, day) => sum + day.cards, 0);
-      if (total !== REAL_SERVICES) throw new Error(`serviços na semana real: ${total}, esperados ${REAL_SERVICES}`);
+      // REAL_SERVICES é a linha de base da V1.1: o dono gere os dados reais e pode
+      // acrescentar serviços (Dezembro/2026 passou de 6 para 7, dois no dia 14).
+      // O invariante é a coerência com a API pública, não um total congelado.
+      if (total < REAL_SERVICES) throw new Error(`serviços na semana real: ${total} < linha de base ${REAL_SERVICES}`);
       const withTasks = perDay.filter((day) => day.cards > 0);
-      if (withTasks.length !== REAL_SERVICES) throw new Error(`dias com serviço: ${withTasks.length}, esperados ${REAL_SERVICES} (um por dia, 14 a 19/12)`);
+      if (withTasks.length !== daysWithTasks) throw new Error(`dias com serviço: ${withTasks.length}, a API tem ${daysWithTasks}`);
       const mismatch = perDay.filter((day) => day.counter !== day.cards);
       if (mismatch.length) throw new Error(`o contador do cabeçalho não bate com os cartões pintados: ${JSON.stringify(mismatch)}`);
-      const api = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
       if (api.count !== total) throw new Error(`a API devolve ${api.count} serviço(s) e a vista agrupa ${total}`);
       await shot(page, `${target.key}-desktop-week.png`);
       return `7 colunas · ${total} serviço(s) real(is) em ${withTasks.length} dia(s) · contadores ${perDay.map((d) => d.counter).join('/')} · API ${api.count}`;
@@ -551,8 +555,10 @@ async function main() {
         times: [...document.querySelectorAll('.task-card__time')].map((n) => n.textContent.replace(/\s+/g, ' ').trim()),
       }));
       if (!/14/.test(head.title) || !/2026/.test(head.title)) throw new Error(`cabeçalho do dia inesperado: "${head.title}"`);
-      if (head.meta !== '1 serviço(s)') throw new Error(`contador do dia: "${head.meta}", esperado "1 serviço(s)" (linguagem V1.1: o cliente fala de serviços)`);
-      if (head.times.length !== 1) throw new Error(`cartões pintados em ${REAL_DAY}: ${head.times.length}, esperado 1`);
+      const dayCount = byDate.get(REAL_DAY) || 0;
+      if (dayCount < 1) throw new Error(`a API pública não tem serviços em ${REAL_DAY}: o dia real desapareceu`);
+      if (head.meta !== `${dayCount} serviço(s)`) throw new Error(`contador do dia: "${head.meta}", esperado "${dayCount} serviço(s)" (linguagem V1.1: o cliente fala de serviços)`);
+      if (head.times.length !== dayCount) throw new Error(`cartões pintados em ${REAL_DAY}: ${head.times.length}, esperado ${dayCount}`);
 
       // Un día real sin servicios muestra el estado vacío: nunca un hueco inventado.
       const emptyDay = '2026-12-20';
@@ -583,7 +589,7 @@ async function main() {
       const wrong = perDay.filter((row) => row.painted !== row.api);
       if (wrong.length) throw new Error(`a vista não agrupa os serviços no dia que a API indica: ${JSON.stringify(wrong)}`);
       await shot(page, `${target.key}-desktop-day.png`);
-      return `dia ${REAL_DAY}: "${head.meta}", 1 cartão · ${emptyDay}: estado vazio · semana em ordem ${dayNumbers.join('→')} com ${perDay.map((r) => r.painted).join('/')} serviço(s) por dia, igual à API`;
+      return `dia ${REAL_DAY}: "${head.meta}", ${dayCount} cartão(ões) · ${emptyDay}: estado vazio · semana em ordem ${dayNumbers.join('→')} com ${perDay.map((r) => r.painted).join('/')} serviço(s) por dia, igual à API`;
     });
 
     await check(browser, target, 'desktop', 'Botão Hoje volta para a data atual', async (page) => {
@@ -643,7 +649,8 @@ async function main() {
       const employees = options.filter((o) => o.value !== '');
       if (employees.length !== 4) throw new Error(`o filtro deveria listar os 4 funcionários reais: ${JSON.stringify(options)}`);
       const unfiltered = await page.locator('.week__day .mini-task').count();
-      if (unfiltered !== REAL_SERVICES) throw new Error(`sem filtro a semana deveria mostrar ${REAL_SERVICES} serviço(s): ${unfiltered}`);
+      const weekApi = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
+      if (unfiltered !== weekApi.count) throw new Error(`sem filtro a semana deveria mostrar ${weekApi.count} serviço(s) da API: ${unfiltered}`);
 
       // Nenhum dos 6 compromissos reais tem responsável confirmado: filtrar por um
       // funcionário deve devolver zero, e a vista tem de coincidir com a API.
@@ -879,10 +886,15 @@ async function main() {
       // Dezembro/2026 contém exactamente os 6 compromissos reais (14 a 19), todos
       // fixos e protegidos. Não há serviços extra reais: a diferenciação de "extra"
       // verifica-se na legenda (7 itens) e nas classes CSS, nunca inventando dados.
-      if (month.chips !== REAL_SERVICES) throw new Error(`chips na grade mensal: ${month.chips}, esperados ${REAL_SERVICES}`);
-      if (month.fixed !== REAL_SERVICES) throw new Error(`serviços fixos diferenciados: ${month.fixed}, esperados ${REAL_SERVICES}`);
-      if (month.protected !== REAL_SERVICES) throw new Error(`datas protegidas destacadas: ${month.protected}, esperadas ${REAL_SERVICES}`);
-      if (month.extra !== 0) throw new Error(`aparecem ${month.extra} serviço(s) extra que não existem nos dados reais`);
+      const monthApi = await (await fetch(`${API}/calendar?from=2026-12-01&to=2026-12-31`)).json();
+      const monthTasks = monthApi.tasks || [];
+      const monthFixed = monthTasks.filter((t) => t.service_kind === 'fixo').length;
+      const monthExtra = monthTasks.filter((t) => t.service_kind !== 'fixo').length;
+      const monthProtected = monthTasks.filter((t) => t.protected_date).length;
+      if (month.chips !== monthTasks.length) throw new Error(`chips na grade mensal: ${month.chips}, a API tem ${monthTasks.length}`);
+      if (month.fixed !== monthFixed) throw new Error(`serviços fixos diferenciados: ${month.fixed}, a API tem ${monthFixed}`);
+      if (month.protected !== monthProtected) throw new Error(`datas protegidas destacadas: ${month.protected}, a API tem ${monthProtected}`);
+      if (month.extra !== monthExtra) throw new Error(`serviços extra na grade: ${month.extra}, a API tem ${monthExtra}`);
       const privateNames = CLIENT_NAMES;
       const leaked = privateNames.filter((name) => month.text.includes(name));
       if (leaked.length) throw new Error(`nomes de clientes expostos na agenda pública: ${leaked.join(', ')}`);
@@ -906,11 +918,16 @@ async function main() {
           text: document.querySelector('#view-publico').textContent,
         };
       });
-      if (week.total !== REAL_SERVICES) throw new Error(`serviços na semana: ${week.total}, esperados ${REAL_SERVICES}`);
-      if (week.fixed !== REAL_SERVICES) throw new Error(`mini-tarefas fixas (data-kind=fixo): ${week.fixed}, esperadas ${REAL_SERVICES}`);
-      if (week.protected !== REAL_SERVICES) throw new Error(`datas protegidas na semana: ${week.protected}, esperadas ${REAL_SERVICES}`);
-      if (week.pending !== REAL_SERVICES) throw new Error(`serviços marcados "a confirmar": ${week.pending}, esperados ${REAL_SERVICES}`);
-      if (week.lockGlyphs !== REAL_SERVICES) throw new Error(`cadeados na semana: ${week.lockGlyphs}, esperados ${REAL_SERVICES}`);
+      const weekKind = await (await fetch(`${API}/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`)).json();
+      const weekTasks = weekKind.tasks || [];
+      const weekFixed = weekTasks.filter((t) => t.service_kind === 'fixo').length;
+      const weekProtected = weekTasks.filter((t) => t.protected_date).length;
+      const weekPending = weekTasks.filter((t) => !t.time_confirmed).length;
+      if (week.total !== weekTasks.length) throw new Error(`serviços na semana: ${week.total}, a API tem ${weekTasks.length}`);
+      if (week.fixed !== weekFixed) throw new Error(`mini-tarefas fixas (data-kind=fixo): ${week.fixed}, a API tem ${weekFixed}`);
+      if (week.protected !== weekProtected) throw new Error(`datas protegidas na semana: ${week.protected}, a API tem ${weekProtected}`);
+      if (week.pending !== weekPending) throw new Error(`serviços marcados "a confirmar": ${week.pending}, a API tem ${weekPending}`);
+      if (week.lockGlyphs !== weekProtected) throw new Error(`cadeados na semana: ${week.lockGlyphs}, a API tem ${weekProtected} protegidos`);
       if (!week.fixedColor || week.fixedColor === 'rgba(0, 0, 0, 0)') throw new Error('o serviço fixo não tem cor de destaque na vista semanal');
       const weekLeak = privateNames.filter((name) => week.text.includes(name));
       if (weekLeak.length) throw new Error(`nomes de clientes expostos na vista semanal: ${weekLeak.join(', ')}`);
@@ -930,7 +947,8 @@ async function main() {
           color: cards[0] ? globalThis.getComputedStyle(cards[0]).borderLeftColor : null,
         };
       });
-      if (day.total !== 1) throw new Error(`serviços em ${REAL_DAY}: ${day.total}, esperado 1`);
+      const dayTasks = weekTasks.filter((t) => t.date === REAL_DAY).length;
+      if (day.total !== dayTasks) throw new Error(`serviços em ${REAL_DAY}: ${day.total}, a API tem ${dayTasks}`);
       if (day.badges !== day.total) throw new Error(`cartões sem insígnia de tipo de serviço: ${day.total - day.badges}`);
       if (day.protected !== day.total) throw new Error('o cartão do dia não está marcado como data protegida');
       if (day.timePending !== day.total) throw new Error('o cartão do dia não está marcado como horário por confirmar');
@@ -938,7 +956,7 @@ async function main() {
       if (!day.color || day.color === 'rgba(0, 0, 0, 0)') throw new Error('o cartão do serviço fixo não tem cor de destaque');
       if (day.color !== week.fixedColor) throw new Error(`a cor do serviço fixo não é consistente entre vistas: dia=${day.color} semana=${week.fixedColor}`);
       await shot(page, `${target.key}-desktop-servicos.png`);
-      return `mês: ${month.chips} chips, ${month.fixed} fixos, ${month.protected} protegidos, 0 extra · semana: ${week.total} mini-tarefas (${week.fixed} fixas, ${week.protected} protegidas, ${week.pending} "a confirmar", ${week.lockGlyphs} 🔒) · dia: insígnia fixo + cadeado + horário a confirmar · cor fixo=${day.color} (igual nas duas vistas)`;
+      return `mês: ${month.chips} chips, ${month.fixed} fixos, ${month.protected} protegidos, ${month.extra} extra · semana: ${week.total} mini-tarefas (${week.fixed} fixas, ${week.protected} protegidas, ${week.pending} "a confirmar", ${week.lockGlyphs} 🔒) · dia: insígnia fixo + cadeado + horário a confirmar · cor fixo=${day.color} (igual nas duas vistas)`;
     });
 
     /* ------------------------------- responsivo: Android e iPhone (emulación) */

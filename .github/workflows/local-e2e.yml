@@ -93,6 +93,8 @@ jobs:
           echo "SESSION_PEPPER=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "ADMIN_BOOTSTRAP_TOKEN=FXN-$(openssl rand -hex 12)" >> "$GITHUB_ENV"
           echo "E2E_ADMIN_PASSWORD=$(openssl rand -hex 20)" >> "$GITHUB_ENV"
+          # Credencial efímera de la app de reservas de Bertha (sólo este runner).
+          echo "BERTHA_RESERVATION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           # s2_auth_b verifica que el token de activación tenga plazo y esté vigente.
           echo "ADMIN_BOOTSTRAP_EXPIRES_AT=$(date -u -d '+7 days' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           echo "Secretos efímeros generados (no se imprimen)."
@@ -137,6 +139,12 @@ jobs:
       - name: Pruebas de navegador (30 puntos obligatorios + capturas)
         run: node tests/e2e/browser-local.mjs --base http://localhost:3000
 
+      - name: Reservas de Bertha — Chromium (sesión, reserva, PWA, límites, aislamiento)
+        run: node tests/e2e/browser-bertha.mjs --base http://localhost:3000
+
+      - name: "Reservas de Bertha — frontend real en DOM (jsdom): 18 controles de la UX pedida"
+        run: node tests/e2e/dom-bertha.mjs --base http://localhost:3000
+
       - name: Publicar informe (anotaciones + comentario de PR + resumen)
         if: always()
         env:
@@ -156,6 +164,8 @@ jobs:
           name: v11-local-e2e-${{ github.run_number }}
           path: |
             tests/e2e/artifacts/local-report.json
+            tests/e2e/artifacts/bertha-report.json
+            tests/e2e/artifacts/bertha-dom-report.json
             tests/e2e/artifacts/api-report.json
             tests/e2e/artifacts/dom-report.json
             tests/e2e/artifacts/surface-report.json
@@ -163,17 +173,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Guardar las capturas en el repositorio como evidencia
+      - name: Guardar capturas e informes en el repositorio como evidencia
         if: always() && github.event_name != 'pull_request'
         run: |
           git config user.name "Arena Agent"
           git config user.email "agent@arena.ai"
-          git add WORK/screenshots
+          mkdir -p WORK/reports
+          cp -f tests/e2e/artifacts/*.json WORK/reports/ 2>/dev/null || true
+          git add WORK/screenshots WORK/reports
           if git diff --cached --quiet; then
             echo "Sin capturas nuevas que guardar."
             exit 0
           fi
-          git commit -m "test(v11): capturas reales de las pruebas de navegador (base efímera) [skip ci]"
+          git commit -m "test: capturas e informes reales de las pruebas (base efímera) [skip ci]"
           git push origin "HEAD:${{ github.ref_name }}"
 
       - name: Registro del servidor

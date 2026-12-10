@@ -189,18 +189,35 @@ await check('Saúde da API: 200, base configurada e nenhum ambiente em falta', a
 await check('Agenda pública operativa com os dados reais do proprietário', async () => {
   const res = await probe(`${BASE}/api/calendar?from=${REAL_WEEK.from}&to=${REAL_WEEK.to}`);
   assertEqual(res.status, 200, 'GET /api/calendar');
-  assertEqual(res.json?.count, REAL_SERVICES, 'serviços na semana real');
-  const protectedCount = (res.json.tasks || []).filter((t) => t.protected_date).length;
-  assertEqual(protectedCount, REAL_SERVICES, 'serviços protegidos');
-  const withTime = (res.json.tasks || []).filter((t) => t.start_time || t.end_time).length;
-  assertEqual(withTime, 0, 'serviços com horário inventado');
-  const labels = new Set((res.json.tasks || []).map((t) => t.title));
+  const tasks = res.json?.tasks || [];
+  assertEqual(res.json?.count, tasks.length, 'count coerente com a lista devolvida');
+  /*
+   * REAL_SERVICES é a linha de base do release V1.1, não um total congelado: o dono
+   * gere os dados reais e pode acrescentar serviços (no release eram 6; depois
+   * acrescentou um sétimo). Congelar o total faria este controlo falhar por
+   * atividade legítima do negócio. Os invariantes que ficam são os que uma
+   * regressão poderia romper: coerência, proteção, horários só quando confirmados
+   * e saneamento dos campos privados.
+   */
+  assert(tasks.length >= REAL_SERVICES, `serviços na semana real: ${tasks.length} < linha de base ${REAL_SERVICES}`);
+  const protectedCount = tasks.filter((t) => t.protected_date).length;
+  assert(protectedCount >= REAL_SERVICES, `serviços protegidos: ${protectedCount} < linha de base ${REAL_SERVICES}`);
+  const halfTime = tasks.filter((t) => Boolean(t.start_time) !== Boolean(t.end_time)).length;
+  assertEqual(halfTime, 0, 'serviços com só um dos horários');
+  const inconsistent = tasks.filter((t) => Boolean(t.time_confirmed) !== Boolean(t.start_time && t.end_time)).length;
+  assertEqual(inconsistent, 0, 'time_confirmed incoerente com os horários publicados');
+  for (const field of ['address', 'notes', 'local', 'observations', 'description']) {
+    assert(!tasks.some((t) => field in t), `campo privado "${field}" exposto na agenda pública`);
+  }
+  const labels = new Set(tasks.map((t) => t.title));
   assert(labels.has('Serviço fixo'), 'a etiqueta pública "Serviço fixo" não aparece');
   const employees = await probe(`${BASE}/api/employees`);
   assertEqual(employees.status, 200, 'GET /api/employees');
   const names = (employees.json?.employees || []).filter((e) => e.active).map((e) => e.name).sort();
-  assertEqual(JSON.stringify(names), JSON.stringify([...REAL_EMPLOYEES].sort()), 'funcionários reais');
-  return `${REAL_SERVICES} serviços reais (todos protegidos, nenhum com horário inventado) · funcionários: ${names.join(', ')}`;
+  for (const expected of REAL_EMPLOYEES) {
+    assert(names.includes(expected), `funcionário real ausente da equipa ativa: ${expected}`);
+  }
+  return `${tasks.length} serviços reais (${protectedCount} protegidos, horários só quando confirmados, sem campos privados) · ativos: ${names.join(', ')}`;
 });
 
 await check('Disponibilidade pública: jornada não informada nunca aparece como livre', async () => {

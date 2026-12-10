@@ -1,0 +1,140 @@
+{
+  "suite": "bertha-browser",
+  "base": "http://localhost:3000",
+  "pass": 22,
+  "fail": 0,
+  "results": [
+    {
+      "n": 1,
+      "name": "T01 La página de reservas abre y muestra el acceso",
+      "status": "PASS",
+      "detail": "abre en Chromium desktop 1280×900 con \"Olá, Bertha!\" y formulario de código"
+    },
+    {
+      "n": 2,
+      "name": "T05 Código incorrecto es rechazado sin sesión",
+      "status": "PASS",
+      "detail": "401 visible en la pantalla, sin entrar"
+    },
+    {
+      "n": 3,
+      "name": "T04 El código correcto abre la sesión y el formulario",
+      "status": "PASS",
+      "detail": "sesión viva tras recargar: el código se pide una sola vez"
+    },
+    {
+      "n": 4,
+      "name": "T02 Diseño móvil Android: formulario utilizable a una mano",
+      "status": "PASS",
+      "detail": "emulación Android 14 · 360×800: sin scroll horizontal, botón 60px"
+    },
+    {
+      "n": 5,
+      "name": "T03 Diseño móvil iPhone: formulario utilizable a una mano",
+      "status": "PASS",
+      "detail": "emulación iPhone iOS 17 · 390×844: sin scroll horizontal"
+    },
+    {
+      "n": 6,
+      "name": "T18 Responsáveis sugeridos: checkboxes con los 4 funcionarios reales",
+      "status": "PASS",
+      "detail": "Mirna+Melisa+Naty+Tony como checkboxes; selección múltiple visible"
+    },
+    {
+      "n": 7,
+      "name": "T10 Horario final anterior al inicial se rechaza antes de enviar",
+      "status": "PASS",
+      "detail": "mensaje \"posterior ao inicial\" y ninguna fila creada"
+    },
+    {
+      "n": 8,
+      "name": "T06/T07/T09 Crear reserva: confirmación, PostgreSQL y origen bertha",
+      "status": "PASS",
+      "detail": "request #16 origin=bertha status=novo · confirmación exacta · formulario listo para otra"
+    },
+    {
+      "n": 9,
+      "name": "T08 La reserva aparece en Pendências del administrador",
+      "status": "PASS",
+      "detail": "pendência #16 visible para la administración"
+    },
+    {
+      "n": 10,
+      "name": "T09 Auditoría registra el origen bertha",
+      "status": "PASS",
+      "detail": "audit_log actor=bertha action=request.create"
+    },
+    {
+      "n": 11,
+      "name": "T11 Fecha y horario en blanco: reserva pendiente sin datos inventados",
+      "status": "PASS",
+      "detail": "preferred_date/start/end NULL y status novo"
+    },
+    {
+      "n": 12,
+      "name": "T12 Doble clic en Enviar produce una única reserva",
+      "status": "PASS",
+      "detail": "1 POST y 1 fila pese al doble clic"
+    },
+    {
+      "n": 13,
+      "name": "T13 Dos envíos concurrentes con el mismo id: una sola fila",
+      "status": "PASS",
+      "detail": "concurrentes → mismo id 19"
+    },
+    {
+      "n": 14,
+      "name": "T14 Reenvío del mismo request_id no duplica",
+      "status": "PASS",
+      "detail": "reintento → replayed=true, 1 fila"
+    },
+    {
+      "n": 15,
+      "name": "T16 Sin conexión: aviso claro y el formulario se conserva",
+      "status": "PASS",
+      "detail": "error visible sin conexión, datos conservados, envío OK al reconectar"
+    },
+    {
+      "n": 16,
+      "name": "T17 Enviar pelo WhatsApp abre wa.me con el resumen",
+      "status": "PASS",
+      "detail": "wa.me/?text=… con el resumen completo (navegación interceptada)"
+    },
+    {
+      "n": 17,
+      "name": "T21 La sesión de Bertha no abre rutas administrativas (y viceversa)",
+      "status": "PASS",
+      "detail": "401 en ambas direcciones"
+    },
+    {
+      "n": 18,
+      "name": "T19/T20 Conversión en servicio confirmado sin tocar fechas protegidas",
+      "status": "PASS",
+      "detail": "request #16 → task #37; 6 protegidos intactos"
+    },
+    {
+      "n": 19,
+      "name": "T22 Manifest válido: nombres, standalone, scope y PNG 192/512",
+      "status": "PASS",
+      "detail": "name/short_name/standalone/scope ✓ · PNG 192+512+apple 200 image/png"
+    },
+    {
+      "n": 20,
+      "name": "T15 Undécima reserva en un minuto → 429",
+      "status": "PASS",
+      "detail": "10 aceptadas y la siguiente 429"
+    },
+    {
+      "n": 21,
+      "name": "T22 Service Worker limitado a /reservas/: la API y la agenda quedan fuera",
+      "status": "PASS",
+      "detail": "scope http://localhost:3000/reservas/ · cache reservas-v1 sin API · agenda intacta"
+    },
+    {
+      "n": 22,
+      "name": "T24 Datos reales intactos y limpieza de la prueba",
+      "status": "PASS",
+      "detail": "reales intactos (4/7/6/9) y 0 residuos de [E2E]-BerthaBP5EH"
+    }
+  ]
+}

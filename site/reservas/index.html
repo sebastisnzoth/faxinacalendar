@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#087d5a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Reservas">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Nova reserva | Faxina Reservas</title>
+<link rel="stylesheet" href="reservas.css">
+<script src="reservas.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand"><span class="brand__mark" aria-hidden="true">✓</span><strong>Faxina</strong>&nbsp;Reservas</span>
+  <button id="sair" class="btn btn--ghost" type="button" hidden>Sair</button>
+</header>
+<main>
+  <!-- Acesso: o código privado abre uma sessão; não é pedido em cada reserva. -->
+  <section id="view-acesso" hidden>
+    <h1>Olá, Bertha!</h1>
+    <p class="subtitle">Informe o seu código de acesso uma única vez. Enquanto a sessão estiver ativa, você não precisa digitá-lo de novo.</p>
+    <form id="form-acesso">
+      <label for="codigo">Código de acesso
+        <input id="codigo" name="codigo" type="password" autocomplete="off" inputmode="text" required>
+      </label>
+      <button class="btn btn--primary btn--big" type="submit">Entrar</button>
+      <p id="acesso-status" class="status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Nova reserva: somente escrita de solicitações, nada de administração. -->
+  <section id="view-app" hidden>
+    <h1>Olá, Bertha!</h1>
+    <h2 class="view__title">Nova reserva</h2>
+    <form id="reserva">
+      <label for="f-cliente">Nome do cliente
+        <input id="f-cliente" name="cliente" required maxlength="150" autocomplete="off" placeholder="Ex.: Vanderlei">
+      </label>
+      <label for="f-data">Data da faxina
+        <input id="f-data" name="data" type="date">
+      </label>
+      <div class="times">
+        <label for="f-inicio">Horário inicial
+          <input id="f-inicio" name="inicio" type="time">
+        </label>
+        <label for="f-fim">Horário final
+          <input id="f-fim" name="fim" type="time">
+        </label>
+      </div>
+      <label for="f-endereco">Endereço
+        <input id="f-endereco" name="endereco" maxlength="300" autocomplete="off" placeholder="Rua, número, bairro">
+      </label>
+      <label for="f-tipo">Tipo de faxina
+        <select id="f-tipo" name="tipo">
+          <option value="Extra">Extra</option>
+          <option value="Cliente fixo">Cliente fixo</option>
+        </select>
+      </label>
+      <fieldset class="field">
+        <legend>Responsáveis sugeridos (opcional)</legend>
+        <div id="responsaveis" class="chips" role="group" aria-label="Responsáveis sugeridos">
+          <p class="hint">Carregando funcionários…</p>
+        </div>
+        <p class="hint">São apenas sugestões: a confirmação e a atribuição são do administrador. Pode deixar vazio.</p>
+      </fieldset>
+      <label for="f-obs">Observações (opcional)
+        <textarea id="f-obs" name="obs" maxlength="1000" rows="3" placeholder="Ex.: portão azul, cachorro dócil"></textarea>
+      </label>
+      <p class="hint">Datas e horários desconhecidos podem ficar em branco: a confirmação será feita pelo administrador.</p>
+      <button class="btn btn--primary btn--big" type="submit" id="enviar">Enviar reserva</button>
+      <div class="row">
+        <button type="button" id="whatsapp" class="btn btn--secondary">Enviar pelo WhatsApp</button>
+        <button type="button" id="copiar" class="btn btn--secondary">Copiar reserva</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Confirmação somente após o commit real no PostgreSQL. -->
+  <section id="view-sucesso" hidden>
+    <p class="success__title" role="status">Reserva enviada com sucesso!</p>
+    <p id="sucesso-detail" class="subtitle"></p>
+    <button id="outra" class="btn btn--primary btn--big" type="button">Fazer outra reserva</button>
+  </section>
+</main>
+</body>
+</html>

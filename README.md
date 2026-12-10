@@ -28,6 +28,20 @@ Aplicativo web de gestão de tarefas para equipes de limpeza, com **agenda públ
 - **Calendário**: as três vistas com dados administrativos (inclui local privado e observações).
 - **Sair**: encerra a sessão no servidor (revogação persistida em banco).
 
+### Reservas da Bertha (aplicativo independente em `/reservas/`)
+- Tela única de escrita: **«Olá, Bertha!»** → código privado → **«Nova reserva»**.
+- Campos: **Nome do cliente**, **Data da faxina**, **Horário inicial**, **Horário final**,
+  **Endereço**, **Tipo de faxina** (Extra / Cliente fixo), **Responsáveis sugeridos**
+  (multi-seleção com os funcionários ativos reais) e **Observações**.
+- **Enviar reserva** grava em `service_requests` com `origin = 'bertha'` e `status = 'novo'`:
+  a reserva aparece em **Pendências** para o administrador confirmar e atribuir.
+- **Enviar pelo WhatsApp** monta o resumo em `wa.me` sem gravar nada.
+- Data, horários ou responsáveis ausentes ficam **pendentes de confirmação**: nada é inventado.
+- Não há **nenhuma** função administrativa nesta tela; o código da Bertha não serve nas rotas
+  de administração e o token administrativo não serve nas rotas de reserva.
+- PWA instalável (`Faxina Reservas` / `Reservas`, `standalone`, escopo `/reservas/`) com
+  Service Worker mínimo que só guarda a casca pública — nunca a API nem credenciais.
+
 ---
 
 ## Arquitetura em uma linha
@@ -48,13 +62,18 @@ Detalhes completos em [`ARCHITECTURE.md`](ARCHITECTURE.md) e [`DATABASE_SCHEMA.m
 | `site/` | Frontend estático publicado no GitHub Pages (Mobile First, sem build) |
 | `site/assets/css/app.css` | Sistema de design (verde esmeralda / branco / cinza claro) |
 | `site/assets/js/*.js` | Módulos ES: `api`, `dates`, `dom`, `calendar`, `auth`, `admin`, `app` |
+| `site/reservas/` | Aplicativo independente da Bertha (PWA: HTML, CSS, JS, manifest, ícones, `sw.js`) |
+| `lib/bertha.js` | Sessões da Bertha: verificação do código, cookie HttpOnly, revogação, bloqueio e auditoria |
 | `backend/index.js` | Roteador da API serverless (`/api/*` e `/srv/*`) |
 | `lib/` | `config`, `db`, `http`, `security`, `validate`, `repo`, `auth`, `migrate`, `selftest` |
 | `migrations/` | Migrações SQL versionadas (`001_core_schema.sql`, `002_auth_and_security.sql`) |
 | `scripts/bundle-migrations.js` | Gera `lib/migrations.generated.js` a partir dos `.sql` |
 | `server.js` | Servidor Node para desenvolvimento local (mesmo roteador da API + estáticos) |
 | `tests/e2e/browser.mjs` | E2E em navegador real (Playwright/Chromium) contra as URLs públicas |
-| `tests/e2e/api-suites.mjs` | Execução das suítes E2E de servidor contra Neon |
+| `tests/e2e/api-suites.mjs` | Execução das suítes E2E de servidor (inclui `s8_bertha`) |
+| `tests/e2e/browser-bertha.mjs` | Chromium real contra o app da Bertha (T01–T24) com base efêmera |
+| `tests/e2e/dom-bertha.mjs` | O frontend real da Bertha em jsdom (textos, campos, validações, idempotência) |
+| `scripts/make-icons.mjs` | Gera os PNG 192/512/180 do app de reservas sem dependências |
 | `.github/workflows/pages.yml` | Publicação do GitHub Pages a cada push em `main` |
 | `.github/workflows/e2e.yml` | E2E de navegador (dispatch manual, sem segredos) |
 | `.github/workflows/e2e-api.yml` | Suítes de servidor (requer segredo `FAXINA_MAINTENANCE_KEY`) |

@@ -24,6 +24,8 @@ const browser = read('local-report.json');
 const api = read('api-report.json');
 const domReport = read('dom-report.json');
 const surface = read('surface-report.json');
+const bertha = read('bertha-report.json');
+const berthaDom = read('bertha-dom-report.json');
 
 const runUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_RUN_ID
   ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -70,6 +72,24 @@ for (const item of surface?.results || []) {
   }
 }
 
+for (const item of berthaDom?.results || []) {
+  const label = `DB${String(item.n).padStart(2, '0')}`;
+  if (item.status === 'PASS') {
+    console.log(`::notice title=Bertha DOM ${label} ${clean(item.requirement, 90)}::${clean(item.detail || 'PASS', 300)}`);
+  } else {
+    console.log(`::error title=Bertha DOM ${label} ${clean(item.requirement, 90)}::${clean(item.error || 'FAIL', 400)}`);
+  }
+}
+
+for (const item of bertha?.results || []) {
+  const label = `B${String(item.n).padStart(2, '0')}`;
+  if (item.status === 'PASS') {
+    console.log(`::notice title=Bertha ${label} ${clean(item.name, 90)}::${clean(item.detail || 'PASS', 300)}`);
+  } else {
+    console.log(`::error title=Bertha ${label} ${clean(item.name, 90)}::${clean(item.detail || 'FAIL', 400)}`);
+  }
+}
+
 /* ------------------------------------------------------------------ informe */
 
 const lines = ['<!-- faxina-v11-local -->'];
@@ -113,6 +133,33 @@ if (browser) {
     lines.push('</details>');
     lines.push('');
   }
+}
+
+if (bertha) {
+  lines.push(`**Reservas de Bertha (Chromium, base efímera):** total ${bertha.results?.length ?? 0} · PASS ${bertha.pass ?? 0} · FAIL ${bertha.fail ?? 0}`);
+  lines.push('');
+  lines.push('| # | Control | Resultado |');
+  lines.push('| --- | --- | --- |');
+  for (const item of bertha.results || []) {
+    const label = `B${String(item.n).padStart(2, '0')}`;
+    const result = item.status === 'PASS' ? `PASS — ${clean(item.detail, 170)}` : `**FAIL** — ${clean(item.detail, 260)}`;
+    lines.push(`| ${label} | ${clean(item.name, 110)} | ${result} |`);
+  }
+  lines.push('');
+}
+
+if (berthaDom) {
+  const summary = berthaDom.summary || {};
+  lines.push(`**Reservas de Bertha en DOM (jsdom, sin Chromium):** total ${summary.total ?? 0} · PASS ${summary.pass ?? 0} · FAIL ${summary.fail ?? 0}`);
+  lines.push('');
+  lines.push('| # | Control | Resultado |');
+  lines.push('| --- | --- | --- |');
+  for (const item of berthaDom.results || []) {
+    const label = `DB${String(item.n).padStart(2, '0')}`;
+    const result = item.status === 'PASS' ? `PASS — ${clean(item.detail, 170)}` : `**FAIL** — ${clean(item.error, 260)}`;
+    lines.push(`| ${label} | ${clean(item.requirement, 110)} | ${result} |`);
+  }
+  lines.push('');
 }
 
 if (domReport) {

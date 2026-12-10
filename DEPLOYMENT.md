@@ -198,9 +198,12 @@ bootstrap del propietario bajo ninguna circunstancia.
 4. El token es de **un solo uso** y caduca el `2026-12-15T23:59:59Z`. Al consumirlo,
    `ADMIN_BOOTSTRAP_TOKEN` debe revocarse en Vercel.
 
-Estado actual verificado por `GET /api/admin/status`: `activated: false`,
-`bootstrap_available: true`, `locked_until: null`. Ninguna prueba activa la cuenta ni
-consume el token: el caso de bootstrap del arnés es de sólo lectura.
+Estado actual verificado por `GET /api/admin/status` en producción:
+`username: adminfaxina`, `activated: true`, `activated_at: 2026-12-09T20:33:04Z`,
+`bootstrap_available: false`, `bootstrap_expires_at: 2026-12-15T23:59:59Z`,
+`locked_until: null`. El propietario ya activó la cuenta y consumió el token, así que
+`ADMIN_BOOTSTRAP_TOKEN` puede revocarse en Vercel. Ninguna prueba automatizada toca esta
+cuenta: los arneses crean administradores temporales en la base efímera y los borran.
 
 Si el token caduca sin usarse: generar uno nuevo, fijar `ADMIN_BOOTSTRAP_TOKEN` y
 `ADMIN_BOOTSTRAP_EXPIRES_AT` en Vercel y redesplegar. No hay otra vía de acceso
@@ -222,3 +225,35 @@ administrativo, y es deliberado: no existe recuperación por correo ni usuario a
 
 Ninguna fase se reinició: los resultados anteriores se conservan y cada corrección se
 verificó de nuevo sobre el build afectado.
+
+---
+
+## 10. Acceso privado de Bertha (aplicación de reservas)
+
+La aplicación `https://sebastisnzoth.github.io/faxinacalendar/reservas/` **no usa la cuenta
+administrativa**. Su única credencial es `BERTHA_RESERVATION_KEY`:
+
+| Aspecto | Valor |
+| --- | --- |
+| Dónde vive | Variable de entorno de Vercel, tipo **sensitive**, sólo `production`. No está en el repositorio, ni en `site/`, ni en URLs, ni en el almacenamiento del navegador. |
+| Qué abre | `POST /api/reservas/session` → token de 32 bytes; la base guarda únicamente `sha256(token)` en `bertha_sessions`. |
+| Cookie | `bertha_session`, `HttpOnly`, `Secure`, `SameSite=None`, `Path=/api/reservas`, 12 h. La página nunca puede leerla. |
+| Una vez por sesión | Bertha escribe el código al entrar; las reservas siguientes usan la cookie. Recargar no lo vuelve a pedir. |
+| Escritura | Exige cabecera `X-Requested-With: XMLHttpRequest` (si no, 403) y validación estricta del cuerpo. |
+| Bloqueo | 3 códigos erróneos en 15 minutos → 429 (`login_attempts`, `username = 'bertha'`). |
+| Límite de reservas | 10 por minuto por sesión → 429. |
+| Idempotencia | `request_id` (UUID v4) + bloqueo asesor + huella de contenido: reintentos y clics dobles no duplican; huella distinta con el mismo id → 409. |
+| Revocación | `GET /api/admin/bertha-sessions` y `DELETE /api/admin/bertha-sessions/:id` (sólo token administrativo). Revocar mata la cookie en el siguiente uso. |
+| Aislamiento | La cookie de Bertha recibe 401 en `/api/admin/*`; el token administrativo recibe 401 en `/api/reservas*`. |
+| Entrega del código | Canal privado con el propietario (fuera del repositorio y de los informes). Rotación: cambiar la variable en Vercel y redesplegar; las sesiones emitidas siguen vivas hasta su expiración o hasta revocarlas. |
+
+Rutas añadidas por esta aplicación (todas en `backend/index.js`):
+`POST|GET /api/reservas/session`, `POST|GET /api/reservas/logout`, `POST /api/reservas`,
+`GET /api/admin/bertha-sessions`, `DELETE /api/admin/bertha-sessions/:id`.
+
+Migración `008_bertha_sessions.sql`: crea `bertha_sessions` (RLS activada sin políticas) y
+añade a `service_requests` las columnas `origin` (`'admin' | 'bertha'`, con `CHECK`) y
+`suggested_employee_ids integer[]`. Es aditiva: no modifica ni borra datos existentes.
+
+**La agenda original no cambia**: ni estética, ni rutas, ni comportamiento. El Service Worker
+de reservas tiene alcance `/reservas/`, por lo que la raíz publicada queda fuera.

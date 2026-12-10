@@ -1,0 +1,79 @@
+{
+  "summary": {
+    "suite": "retired-surface",
+    "total": 13,
+    "pass": 12,
+    "fail": 0,
+    "skipped": 1,
+    "duration_ms": 130,
+    "base": "http://localhost:3000",
+    "finished_at": "2026-12-10T02:52:20.444Z"
+  },
+  "results": [
+    {
+      "name": "Rotas temporais de manutenção retiradas (404, também com chave)",
+      "status": "PASS",
+      "note": "13 rotas → 404 com e sem chave"
+    },
+    {
+      "name": "Nenhuma rota temporal devolve informação interna (500/stack/variáveis)",
+      "status": "PASS",
+      "note": "nenhum 5xx, nenhum stack, nenhum nome de variável de ambiente"
+    },
+    {
+      "name": "Índice de endpoints só anuncia /api/* (nenhuma rota temporal anunciada)",
+      "status": "PASS",
+      "note": "índice /api/: 34 endpoints, todos dentro de /api/* e nenhum temporal"
+    },
+    {
+      "name": "A raíz serve a aplicação pública: identidade V1.1 \"Agenda de Faxinas\" + a agenda em si",
+      "status": "PASS",
+      "note": "raíz: aplicação pública \"1.1.0\" sem referências a manutenção nem a /srv"
+    },
+    {
+      "name": "Saúde da API: 200, base configurada e nenhum ambiente em falta",
+      "status": "PASS",
+      "note": "ok=true · database_configured=true · missing_env=[] (MAINTENANCE_SECRET já não é exigido)"
+    },
+    {
+      "name": "Agenda pública operativa com os dados reais do proprietário",
+      "status": "PASS",
+      "note": "6 serviços reais (6 protegidos, horários só quando confirmados, sem campos privados) · ativos: Melisa, Mirna, Naty, Tony"
+    },
+    {
+      "name": "Disponibilidade pública: jornada não informada nunca aparece como livre",
+      "status": "PASS",
+      "note": "4 funcionários · horas conhecidas=false · 0 janelas livres · status=desconhecida · summary.livre=0"
+    },
+    {
+      "name": "Escrita anónima rejeitada e sessão inexistente",
+      "status": "PASS",
+      "note": "POST /admin/tasks→401 · POST /admin/employees→401 · PATCH /admin/tasks/1→401 · DELETE /admin/tasks/1→401 · GET /admin/audit→401 · nada persistido"
+    },
+    {
+      "name": "TLS obrigatório: certificado válido e HTTP simples redirigido para HTTPS",
+      "status": "SKIP",
+      "reason": "BASE=http://localhost:3000 é local (http) e não tem certificado TLS; este controlo corre no job 'surface' contra produção"
+    },
+    {
+      "name": "Cabeceras de segurança na API (HSTS, CSP restritiva, sem enquadramento)",
+      "status": "PASS",
+      "note": "HSTS max-age=31536000; includeSubDomains · CSP \"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\" · nosniff · no-referrer · no-store · DENY · permissions restritas"
+    },
+    {
+      "name": "Cabeceras de segurança no sitio estático (CSP sem scripts inline)",
+      "status": "PASS",
+      "note": "CSP do sitio: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-… · sem cookies · HSTS · DENY"
+    },
+    {
+      "name": "Sessão: nada autenticado sem credenciais e nenhuma cookie pública",
+      "status": "PASS",
+      "note": "sessão sem token → 401 sem cookie · e2e_owner_local activated=true bootstrap_available=false (estado coerente) · nenhum token FXN- exposto"
+    },
+    {
+      "name": "Login inválido rejeitado sem revelar se a conta existe nem criar sessão",
+      "status": "PASS",
+      "note": "login inválido → 401 \"Usuário ou senha incorretos.\" sem cookie nem token · bootstrap inválido → 403"
+    }
+  ]
+}

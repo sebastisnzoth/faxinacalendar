@@ -1,0 +1,155 @@
+{
+  "suite": "bertha-dom",
+  "base": "http://localhost:3000",
+  "summary": {
+    "total": 18,
+    "pass": 18,
+    "fail": 0
+  },
+  "results": [
+    {
+      "n": 1,
+      "requirement": "Estructura y textos exactos de la pantalla de Bertha",
+      "status": "PASS",
+      "detail": "«Olá, Bertha!», «Nova reserva», «Enviar reserva», «Enviar pelo WhatsApp», «Reserva enviada com sucesso!»",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 2,
+      "requirement": "Los ocho campos pedidos existen con su etiqueta",
+      "status": "PASS",
+      "detail": "8 campos con etiqueta y tipo correcto",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 3,
+      "requirement": "Tipo de faxina ofrece exactamente Fixo/Extra",
+      "status": "PASS",
+      "detail": "Extra|Cliente fixo",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 4,
+      "requirement": "Ninguna función administrativa en la pantalla de Bertha",
+      "status": "PASS",
+      "detail": "sin botones, enlaces ni llamadas administrativas",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 5,
+      "requirement": "El código privado no queda en ningún almacenamiento visible",
+      "status": "PASS",
+      "detail": "HttpOnly confirmada: la página no ve la cookie y no hay rastro del código",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 6,
+      "requirement": "Responsáveis sugeridos: los 4 funcionarios reales como multi-select",
+      "status": "PASS",
+      "detail": "Mirna+Melisa+Naty+Tony, selección múltiple y deselección",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 7,
+      "requirement": "Horario final anterior al inicial: se rechaza sin llamar al servidor",
+      "status": "PASS",
+      "detail": "validación en el navegador, cero peticiones",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 8,
+      "requirement": "Sólo un horario informado: se pide completar o dejar ambos en blanco",
+      "status": "PASS",
+      "detail": "«Informe os dois horários ou deixe ambos em branco.»",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 9,
+      "requirement": "Reserva completa: confirmación, PostgreSQL, origen bertha y sugeridos",
+      "status": "PASS",
+      "detail": "request #32 origin=bertha status=novo · 2 sugeridos · confirmado sólo tras el commit",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 10,
+      "requirement": "«Fazer outra reserva» limpia el formulario al instante",
+      "status": "PASS",
+      "detail": "formulario vacío y listo para otra reserva",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 11,
+      "requirement": "Datos opcionales en blanco: queda pendiente sin inventar nada",
+      "status": "PASS",
+      "detail": "request #33 con fecha y horarios NULL, status novo",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 12,
+      "requirement": "Doble clic en Enviar: un único envío y una única fila",
+      "status": "PASS",
+      "detail": "1 POST y 1 fila pese al triple disparo",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 13,
+      "requirement": "Reintento tras fallo de red: mismo request_id, sin duplicar",
+      "status": "PASS",
+      "detail": "request_id 41103a8c… reutilizado → 1 fila",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 14,
+      "requirement": "WhatsApp: resumen completo y ninguna escritura en la base",
+      "status": "PASS",
+      "detail": "resumen con cliente/fecha/horarios/dirección; navegación a wa.me; 0 escrituras",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 15,
+      "requirement": "PWA: manifest enlazado, iconos y metadatos móviles",
+      "status": "PASS",
+      "detail": "manifest válido (Faxina Reservas/Reservas/standalone/scope ./) + iconos 192/512 + apple-touch-icon 200",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 16,
+      "requirement": "Cerrar sesión: la cookie muere y vuelve el acceso",
+      "status": "PASS",
+      "detail": "sesión cerrada; 1 sesión(es) activa(s) restantes del arnés",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": 17,
+      "requirement": "Limpieza: se retiran las reservas creadas por esta prueba",
+      "status": "PASS",
+      "detail": "0 residuos de [E2E]-BerthaDdomYV6TZ (4 ids creados y retirados)",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    },
+    {
+      "n": "console",
+      "requirement": "Sin errores de consola en la página de Bertha",
+      "status": "PASS",
+      "detail": "jsdom no registró errores",
+      "error": null,
+      "mode": "jsdom (sin layout)"
+    }
+  ]
+}

@@ -21,6 +21,7 @@ const MIME_TYPES = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
 };
@@ -69,6 +70,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     let relPath = url.pathname === '/' ? '/index.html' : url.pathname;
+    if (relPath.endsWith('/')) relPath += 'index.html'; // /reservas/ → su index
     relPath = path.posix.normalize(relPath);
     if (relPath.startsWith('..')) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });

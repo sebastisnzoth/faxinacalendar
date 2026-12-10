@@ -23,7 +23,7 @@ function argValue(flag, fallback) {
 const ALL_SUITES = [
   's1_public', 's2_auth_a', 's2_auth_b', 's3_crud_a', 's3_crud_b', 's3_crud_c',
   's3_crud_d', 's4_security', 's4_security_b', 's6_clients', 's6_availability',
-  's6_protected', 's7_v11', 's5_cleanup',
+  's6_protected', 's7_v11', 's8_bertha', 's5_cleanup',
 ];
 const BASE = argValue('--base', 'https://faxinacalendar-backend.vercel.app');
 const SUITES = argValue('--suites', ALL_SUITES.join(','))
