@@ -1,6 +1,6 @@
 # Bertha — despliegue y acceso
 
-Estado al cierre de este informe: **código completo y probado en la rama `arena/642e7e72-faxinacalendar`; publicación en curso** (merge a `main` → GitHub Pages + Vercel). Este fichero se actualiza con el commit definitivo y los ids de despliegue en cuanto el merge termina.
+**PUBLICADO.** Commit definitivo en `main`: **`0059814867c4cdb44d6d1f6f50450772767e519a`** (merge del PR #7; el PR #6 quedó cerrado como superado porque contenía sólo el esqueleto, íntegro dentro del #7). Evidencia posterior al merge commiteada por el workflow en `921bda6` (`WORK/reports/`).
 
 ## URLs
 
@@ -25,15 +25,14 @@ Publicación: `pages.yml` publica `site/` en cada push a `main`; Vercel desplieg
 - Se aplica automáticamente al arrancar el backend (`ENSURE_SQL` idempotente + `lib/migrations.generated.js`); la verificación posterior se hace con `GET /api/health` y consultas de sólo lectura.
 - Ninguna migración toca datos existentes: los 7 clientes, 4 funcionarios, 6 servicios protegidos y 9 vínculos `task_clients` quedan intactos (T24/B22).
 
-## Verificación posterior al merge (lista de control)
+## Verificación posterior al merge (ejecutada)
 
-1. `GET https://faxinacalendar-backend.vercel.app/api/health` → `ok:true` y `missing_env: []`.
-2. `GET …/reservas/` desde GitHub Pages → 200 con «Olá, Bertha!»; manifest e iconos 200 (`image/png`).
-3. `POST …/api/reservas/session` con clave errónea → 401; con la clave real → 200 + cookie.
-4. Una reserva de prueba aparece en Pendências del administrador con origen Bertha (y se borra o se convierte, según decida el dueño).
-5. Vercel: despliegue de producción `READY` con el sha del merge (lista de despliegues del proyecto).
-6. GitHub Pages: rama/acción `pages.yml` en verde y contenido servido con el sha nuevo.
-7. Agenda original: `https://sebastisnzoth.github.io/faxinacalendar/` sin cambios de estética ni comportamiento (regresión 31/31 en el run previo al merge).
+1. **Vercel**: despliegue de producción `dpl_EnqA3Y2gt2UDJAFAn9sZ2Qi4htJ4`, estado **READY / PROMOTED**, sha `0059814…`, con `BERTHA_RESERVATION_KEY` en el entorno del despliegue (lista de nombres de la API de Vercel; el valor no es legible por ser *sensitive*).
+2. **GitHub Pages**: workflow `Publish calendar` (run 48461240677) en verde; `https://sebastisnzoth.github.io/faxinacalendar/reservas/` sirve «Olá, Bertha!» / «Nova reserva» / «Enviar reserva» / «Reserva enviada com sucesso!»; `manifest.webmanifest` y `sw.js` publicados y correctos.
+3. **API**: `GET /api/health` → `ok:true`, `database_configured:true`, `missing_env: []`.
+4. **Runs de `main` tras el merge**: `E2E local` 48461240616 (suites + Chromium agenda + Bertha, base efímera) **success**; `E2E browser` 48461240749 contra los dos orígenes de producción **success**; `E2E API (Neon)` 48461240643 **success**.
+5. **Sin sondas mutantes en producción**: no se escribió ninguna reserva, sesión ni intento de login de prueba en Neon/Vercel. La presencia de la clave se confirma por el entorno del despliegue y por el flujo completo verificado en base efímera; la primera entrada real de Bertha con su código será la comprobación de extremo a extremo.
+6. **Agenda original intacta**: la regresión de 30 puntos + DOM + suites corre en verde contra producción en el run 48461240749; estética y comportamiento sin cambios (este PR no toca `site/index.html` ni `site/assets/`).
 
 ## Coste
 
@@ -41,5 +40,6 @@ Publicación: `pages.yml` publica `site/` en cada push a `main`; Vercel desplieg
 
 ## Bloqueantes conocidos
 
+- **Interfaz administrativa de sesiones:** deliberadamente no se añadió pantalla nueva al panel (habría cambiado la agenda aprobada). La revocación se hace con el token administrativo vía `GET/DELETE /api/admin/bertha-sessions[/:id]`.
 - **Dispositivos físicos Android/iPhone:** no hay hardware en este entorno. La compatibilidad se verificó con emulación etiquetada (B04/B05) y todos los criterios técnicos de instalación (B19/B21/DB15). La instalación real y el «Add to Home Screen» los confirma el propietario al abrir la app en su teléfono.
 - **TLS/HTTPS en local:** el control de redirección HTTP→HTTPS de `retired-surface.mjs` queda SKIP en el job local por diseño y se verifica contra producción en el job `e2e-api` (comportamiento previo de la V1.1, no introducido por Bertha).

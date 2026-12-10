@@ -93,5 +93,5 @@ Leyenda: **PASS** ejecutado y verificado · **FAIL** ejecutado y roto · **BLOCK
 | Chromium Bertha (B01–B22 ↔ T01–T24) | PASS | `WORK/reports/bertha-report.json`: 22/22 |
 | Lint | PASS | `npm run lint` limpio en local y en CI |
 | Workflows existentes | PASS | Runs de GitHub Actions en verde (ver BERTHA_TEST_RESULTS.md) |
-| Sincronizar con `main` y publicar | PENDING | Se ejecuta tras este informe: merge del PR y verificación de Pages/Vercel/Neon |
+| Sincronizar con `main` y publicar | PASS | PR #7 mergeado en `0059814`; PR #6 cerrado como superado; Pages (run 48461240677), Vercel `dpl_EnqA3Y2gt2UDJAFAn9sZ2Qi4htJ4` READY/PROMOTED y runs de `main` 48461240616/48461240749/48461240643 en verde |
 | Dispositivos físicos Android/iPhone | BLOCKED (sin hardware en este entorno) | El dueño verificará la instalación real; las capturas de emulación quedan en `WORK/screenshots/` |
