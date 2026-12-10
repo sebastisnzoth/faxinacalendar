@@ -42,6 +42,34 @@ async function handle(req, res, url) {
   const method = req.method.toUpperCase();
   const query = url.searchParams;
 
+  // Dedicated write-only credential. Never accept it on administrative routes.
+  if (route === '/reservas' && method === 'POST') {
+    const crypto = require('node:crypto');
+    const expected = process.env.BERTHA_RESERVATION_KEY || '';
+    if (expected.length < 32) throw new HttpError(503, 'Envio direto ainda não configurado.');
+    const supplied = String(req.headers.authorization || '');
+    const digest = (value) => crypto.createHash('sha256').update(value).digest();
+    if (!crypto.timingSafeEqual(digest(supplied), digest('Bearer ' + expected))) {
+      throw new HttpError(401, 'Código de acesso inválido.');
+    }
+    const body = await readBody(req, 8192);
+    const name = validate.str(body.cliente, 'cliente', { required: true, max: 150 });
+    const address = validate.str(body.endereco ?? '', 'endereco', { max: 300 });
+    const notes = validate.str(body.obs ?? '', 'obs', { max: 1000 });
+    const kind = validate.oneOf(body.tipo, 'tipo', ['Extra', 'Cliente fixo'], { required: true });
+    const payload = validate.requestPayload({
+      contact_name: name,
+      description: 'Reserva recebida de Bertha — ' + kind,
+      notes: [address ? 'Endereço: ' + address : '', notes].filter(Boolean).join('\n'),
+      preferred_date: body.data || null,
+      preferred_start: body.inicio || null,
+      preferred_end: body.fim || null,
+      status: 'novo', priority: 'normal',
+    });
+    const created = await services.createRequest(payload, { actor: 'bertha' });
+    return sendJson(res, 201, { id: created.id, status: 'novo' });
+  }
+
   /* ---------------------------------------------------------- públicos */
 
   if (route === '/health' && method === 'GET') {
