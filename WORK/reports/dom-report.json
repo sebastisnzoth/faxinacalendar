@@ -1,0 +1,143 @@
+{
+  "summary": {
+    "suite": "dom-local",
+    "engine": "jsdom (DOM real, sem motor de layout: não substitui as capturas de Chromium do CI)",
+    "base": "http://localhost:3000",
+    "total": 18,
+    "pass": 18,
+    "fail": 0,
+    "skipped": 0,
+    "duration_ms": 2050,
+    "finished_at": "2026-12-10T02:13:43.795Z",
+    "tag": "[E2E]-dommxgxawa9",
+    "console_errors": []
+  },
+  "results": [
+    {
+      "n": 1,
+      "requirement": "Identidad pública V1.1: \"Agenda de Faxinas\" (sin rastro del panel V0)",
+      "status": "PASS",
+      "detail": "title/#titulo-app/#titulo-publico = \"Agenda de Faxinas\"",
+      "error": null
+    },
+    {
+      "n": 2,
+      "requirement": "Clientes fixos y equipo: \"Selecione seu nome\" lista Todos + los 4 reales de la API",
+      "status": "PASS",
+      "detail": "5 chips (Melisa, Mirna, Naty, Tony) em paridade com a API",
+      "error": null
+    },
+    {
+      "n": 3,
+      "requirement": "Agenda semanal: 7 dias de segunda a domingo, com contagem por dia",
+      "status": "PASS",
+      "detail": "2026-12-07 … 2026-12-13 · período \"Semana de 7 a 13 de Dezembro de 2026\"",
+      "error": null
+    },
+    {
+      "n": 4,
+      "requirement": "Semana real 14–19/12/2026: os 6 compromissos fixos aparecem na agenda",
+      "status": "PASS",
+      "detail": "6 serviços 🔒 em 6 dias (2026-12-14…2026-12-19)",
+      "error": null
+    },
+    {
+      "n": 5,
+      "requirement": "Privacidade pública (objetivo 2): a vista da equipe não filtra nomes de clientes",
+      "status": "PASS",
+      "detail": "público: 6 serviços \"Serviço fixo\", nenhum nome de cliente · base: 3 serviços agrupados, 9 vínculos",
+      "error": null
+    },
+    {
+      "n": 6,
+      "requirement": "Nenhum horário inventado (objetivo 7): sem hora confirmada, o cartão diz \"A confirmar\"",
+      "status": "PASS",
+      "detail": "6 cartões com \"A confirmar\" e nenhum HH:MM fabricado",
+      "error": null
+    },
+    {
+      "n": 7,
+      "requirement": "Serviços sem responsável destacados (objetivo 4)",
+      "status": "PASS",
+      "detail": "1 cartões de dia com \"⚠️ Sem responsável\" · 6 avisos na semana",
+      "error": null
+    },
+    {
+      "n": 8,
+      "requirement": "Disponibilidade real (objetivo 7): jornada não informada nunca vira \"livre\"",
+      "status": "PASS",
+      "detail": "4 funcionários com jornada não informada · 0 janelas livres · resumo: \"Resumo da semana: 0 dia(s) livre(s), 0 parcialmente livre(s), 0 ocupado(s), 0 com conflito…\"",
+      "error": null
+    },
+    {
+      "n": 9,
+      "requirement": "Vista pública só de leitura: nenhum controle administrativo exposto",
+      "status": "PASS",
+      "detail": "vista pública sem +Agendar/atribuir/editar · #indicadores oculto e com 0 KPIs",
+      "error": null
+    },
+    {
+      "n": 10,
+      "requirement": "Entrar na administração abre DIRETO a agenda semanal (objetivo 1)",
+      "status": "PASS",
+      "detail": "e2e_owner_local em sessão · agenda semanal aberta, outros 4 painéis ocultos",
+      "error": null
+    },
+    {
+      "n": 11,
+      "requirement": "Cinco módulos administrativos, sem painéis técnicos soltos",
+      "status": "PASS",
+      "detail": "5 módulos: Agenda, Funcionários, Clientes, Pendências, Configurações",
+      "error": null
+    },
+    {
+      "n": 12,
+      "requirement": "Indicadores operacionais (objetivo 7): 4 números que abrem os seus registros",
+      "status": "PASS",
+      "detail": "4 KPIs (today=0, unassigned=6, requests=0, free=0) idênticos à API (200)",
+      "error": null
+    },
+    {
+      "n": 13,
+      "requirement": "\"+ Agendar\" em cada dia + filtros da agenda administrativa (objetivos 5 e 4)",
+      "status": "PASS",
+      "detail": "7 botões \"+ Agendar\" · vistas day/week/month · agrupamentos date/employee · filtro sem-responsável 0→0 · gaveta de disponibilidade dentro de Funcionários",
+      "error": null
+    },
+    {
+      "n": 14,
+      "requirement": "Atribuir Mirna/Melisa/Naty/Tony a partir do cartão (objetivo 3)",
+      "status": "PASS",
+      "detail": "9 clientes fixos na semana (1: Fer e Vanderlei) · dia 2026-12-14: 2 etiquetas · serviço 1: Mirna atribuída a partir do cartão, cartão atualizado e base restaurada",
+      "error": null
+    },
+    {
+      "n": 15,
+      "requirement": "Data protegida (objetivo 8): mudar os clientes é recusado; mudar responsáveis não",
+      "status": "PASS",
+      "detail": "serviço 1 (Fer e Vanderlei): troca de clientes → 423 · mesmos clientes → 200 · data 2026-12-14 intacta",
+      "error": null
+    },
+    {
+      "n": 16,
+      "requirement": "Separar clientes só com confirmação explícita (objetivo 9)",
+      "status": "PASS",
+      "detail": "serviço 1 (Fer e Vanderlei): modal com 2 clientes · sem seleção → recusado · todos marcados → recusado · 2 vínculos e 1 serviço(s) no dia intactos",
+      "error": null
+    },
+    {
+      "n": 17,
+      "requirement": "Pendências (objetivo 6): registrar, ver na lista e agendar sem inventar vagas",
+      "status": "PASS",
+      "detail": "pendência #13 registrada pela UI → agendada em 2026-12-21 sem horário inventado (tarefa 32)",
+      "error": null
+    },
+    {
+      "n": 18,
+      "requirement": "Limpeza: nada de resíduo do arnés e os dados reais intactos",
+      "status": "PASS",
+      "detail": "removidos: 1 tarefas, 1 pendências, 1 sessões · reais: 4 funcionários, 7 clientes, 6 serviços 🔒, 9 vínculos",
+      "error": null
+    }
+  ]
+}

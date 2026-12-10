@@ -1,0 +1,1031 @@
+{
+  "summary": {
+    "total": 126,
+    "pass": 126,
+    "fail": 0,
+    "blocked": 0,
+    "suites": [
+      {
+        "suite": "s1_public",
+        "total": 10,
+        "pass": 10,
+        "fail": 0,
+        "duration_ms": 133,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:36.827Z"
+      },
+      {
+        "suite": "s2_auth_a",
+        "total": 8,
+        "pass": 8,
+        "fail": 0,
+        "duration_ms": 378,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:37.205Z"
+      },
+      {
+        "suite": "s2_auth_b",
+        "total": 16,
+        "pass": 16,
+        "fail": 0,
+        "duration_ms": 992,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:38.198Z"
+      },
+      {
+        "suite": "s3_crud_a",
+        "total": 7,
+        "pass": 7,
+        "fail": 0,
+        "duration_ms": 370,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:38.568Z"
+      },
+      {
+        "suite": "s3_crud_b",
+        "total": 7,
+        "pass": 7,
+        "fail": 0,
+        "duration_ms": 760,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:39.329Z"
+      },
+      {
+        "suite": "s3_crud_c",
+        "total": 4,
+        "pass": 4,
+        "fail": 0,
+        "duration_ms": 129,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:39.458Z"
+      },
+      {
+        "suite": "s3_crud_d",
+        "total": 6,
+        "pass": 6,
+        "fail": 0,
+        "duration_ms": 170,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:39.628Z"
+      },
+      {
+        "suite": "s4_security",
+        "total": 6,
+        "pass": 6,
+        "fail": 0,
+        "duration_ms": 22,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:39.650Z"
+      },
+      {
+        "suite": "s4_security_b",
+        "total": 5,
+        "pass": 5,
+        "fail": 0,
+        "duration_ms": 202,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:39.852Z"
+      },
+      {
+        "suite": "s6_clients",
+        "total": 6,
+        "pass": 6,
+        "fail": 0,
+        "duration_ms": 147,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:40.000Z"
+      },
+      {
+        "suite": "s6_availability",
+        "total": 6,
+        "pass": 6,
+        "fail": 0,
+        "duration_ms": 146,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:40.146Z"
+      },
+      {
+        "suite": "s6_protected",
+        "total": 7,
+        "pass": 7,
+        "fail": 0,
+        "duration_ms": 162,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:40.309Z"
+      },
+      {
+        "suite": "s7_v11",
+        "total": 10,
+        "pass": 10,
+        "fail": 0,
+        "duration_ms": 244,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:40.553Z"
+      },
+      {
+        "suite": "s8_bertha",
+        "total": 21,
+        "pass": 21,
+        "fail": 0,
+        "duration_ms": 588,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:41.141Z"
+      },
+      {
+        "suite": "s5_cleanup",
+        "total": 7,
+        "pass": 7,
+        "fail": 0,
+        "duration_ms": 14,
+        "base": "http://localhost:3000",
+        "finished_at": "2026-12-10T02:13:41.155Z"
+      }
+    ],
+    "base": "http://localhost:3000",
+    "finished_at": "2026-12-10T02:13:41.155Z"
+  },
+  "results": [
+    {
+      "suite": "s1_public",
+      "name": "GET /api/health responde 200 con servicio y versión",
+      "status": "PASS",
+      "ms": 34,
+      "note": "versión 1.1.0"
+    },
+    {
+      "suite": "s1_public",
+      "name": "GET /api/config expone estado de activación sin secretos",
+      "status": "PASS",
+      "ms": 22,
+      "note": "admin_activated=true"
+    },
+    {
+      "suite": "s1_public",
+      "name": "GET /api/calendar público responde sin autenticación",
+      "status": "PASS",
+      "ms": 20,
+      "note": "tareas públicas=6"
+    },
+    {
+      "suite": "s1_public",
+      "name": "CORS: origen de GitHub Pages permitido con credenciales",
+      "status": "PASS",
+      "ms": 11,
+      "note": "CORS whitelist OK"
+    },
+    {
+      "suite": "s1_public",
+      "name": "CORS: origen desconocido no recibe cabecera allow-origin",
+      "status": "PASS",
+      "ms": 6,
+      "note": "origen rechazado"
+    },
+    {
+      "suite": "s1_public",
+      "name": "OPTIONS preflight responde 204 sin cuerpo",
+      "status": "PASS",
+      "ms": 2,
+      "note": "GET,POST,PATCH,PUT,DELETE,OPTIONS"
+    },
+    {
+      "suite": "s1_public",
+      "name": "Validación: rango inválido (422) y fecha inexistente (422)",
+      "status": "PASS",
+      "ms": 4,
+      "note": "O período informado é inválido: \"to\" deve ser maior ou igual a \"from\". | A data \"2030-02-31\" não existe no calendário."
+    },
+    {
+      "suite": "s1_public",
+      "name": "Ruta inexistente responde 404 JSON",
+      "status": "PASS",
+      "ms": 2,
+      "note": "Recurso não encontrado."
+    },
+    {
+      "suite": "s1_public",
+      "name": "GET /api/employees público devuelve únicamente campos no sensibles",
+      "status": "PASS",
+      "ms": 3,
+      "note": "funcionarios públicos=4 · campos=id,name,color,active"
+    },
+    {
+      "suite": "s1_public",
+      "name": "Estado de migraciones: todas aplicadas y checksum coherente",
+      "status": "PASS",
+      "ms": 17,
+      "note": "8 migraciones aplicadas"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Límite por IP: tentativas fallidas repetidas devuelven 429",
+      "status": "PASS",
+      "ms": 13,
+      "note": "429 tras 3 fallos; ventana=15min"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "clientIp usa el último salto de x-forwarded-for (no spoofeable)",
+      "status": "PASS",
+      "ms": 0,
+      "note": "último salto seleccionado"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Hash scrypt: formato, sal y verificación positiva/negativa",
+      "status": "PASS",
+      "ms": 122,
+      "note": "scrypt N=16384 r=8 p=1"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Login inválido: contraseña incorrecta → 401 con intentos restantes",
+      "status": "PASS",
+      "ms": 47,
+      "note": "intentos restantes=4"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Login inválido: usuario inexistente → 401 con mensaje genérico",
+      "status": "PASS",
+      "ms": 4,
+      "note": "Usuário ou senha incorretos."
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Cuerpo inválido en login → 400/422 sin sesión",
+      "status": "PASS",
+      "ms": 5,
+      "note": "truncado=400 vacío=401"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Fuerza bruta: 5 fallos bloquean la cuenta (423)",
+      "status": "PASS",
+      "ms": 167,
+      "note": "bloqueo tras 5 fallos; 5 intentos registrados"
+    },
+    {
+      "suite": "s2_auth_a",
+      "name": "Cuenta bloqueada responde 423 incluso con la contraseña correcta",
+      "status": "PASS",
+      "ms": 3,
+      "note": "Conta temporariamente bloqueada por tentativas inválidas. Tente em 15 minuto(s)."
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Login válido devuelve token, cookie HttpOnly/Secure y expiración",
+      "status": "PASS",
+      "ms": 118,
+      "note": "ttl=480min"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Sesión válida autoriza rutas administrativas",
+      "status": "PASS",
+      "ms": 14,
+      "note": "funcionarios=4 tareas=6"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Escritura anónima por HTTP rechazada (401) y sin filas creadas",
+      "status": "PASS",
+      "ms": 8,
+      "note": "/api/admin/overview→401, /api/admin/tasks→401, /api/admin/employees→401, /api/admin/audit→401, /api/auth/session→401"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Token inválido rechazado en rutas administrativas → 401",
+      "status": "PASS",
+      "ms": 2,
+      "note": "Sessão inválida ou expirada. Entre novamente."
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Sesión expirada rechazada → 401",
+      "status": "PASS",
+      "ms": 4,
+      "note": "caducidad respetada"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Logout revoca la sesión en la base de datos",
+      "status": "PASS",
+      "ms": 44,
+      "note": "sesión revocada"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Cambio de contraseña exige la actual y revoca sesiones",
+      "status": "PASS",
+      "ms": 327,
+      "note": "contraseña rotada y sesiones revocadas"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Política de contraseñas rechaza débiles, cortas y con espacios",
+      "status": "PASS",
+      "ms": 6,
+      "note": "6 contraseñas rechazadas (422,422,422,422,422,422)"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Token de activación incorrecto → 403 sin alterar la cuenta",
+      "status": "PASS",
+      "ms": 3,
+      "note": "token inválido rechazado"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Token temporal: con plazo vencido la activación se rechaza (403)",
+      "status": "PASS",
+      "ms": 1,
+      "note": "expiración respetada y cuenta real intacta"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Token de activación tiene plazo configurado y vigente",
+      "status": "PASS",
+      "ms": 0,
+      "note": "expira en 2026-12-17T02:13:35Z"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Activación de un solo uso: ciclo completo sobre cuenta temporal del arnés",
+      "status": "PASS",
+      "ms": 84,
+      "note": "e2e_admin_8dfa_owner activada, auditada y con sesión · e2e_owner_local intacto"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Activación atómica: ocho activaciones simultáneas, una sola gana",
+      "status": "PASS",
+      "ms": 362,
+      "note": "8 activaciones simultáneas → 1 ganadora + 7×409 already_activated · 1 hash, 1 contraseña válida, 1 auditoría · ráfaga HTTP sobre cuenta activada: 4×409"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Token de un solo uso: tras la activación queda armado el rechazo 409",
+      "status": "PASS",
+      "ms": 4,
+      "note": "409 verificado en vivo sobre la cuenta ya activada (contraseña intacta)"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "El arnés no altera el acceso del propietario",
+      "status": "PASS",
+      "ms": 1,
+      "note": "el propietario ya activó e2e_owner_local; el arnés no la modifica"
+    },
+    {
+      "suite": "s2_auth_b",
+      "name": "Auditoría registra activación, fallos y logout",
+      "status": "PASS",
+      "ms": 1,
+      "note": "{\"auth.bootstrap\":2,\"auth.login_failed\":12,\"auth.logout\":1,\"auth.password_change\":1}"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "Crear 2 funcionarios persiste en Neon con colores distintos",
+      "status": "PASS",
+      "ms": 40,
+      "note": "ids=5,6"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "Validación de funcionario: nombre vacío (422) y color inválido (422)",
+      "status": "PASS",
+      "ms": 19,
+      "note": "validación de entrada OK"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "Pesquisa de funcionarios por nombre (parametrizada)",
+      "status": "PASS",
+      "ms": 11,
+      "note": "resultados=1"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "Crear tarea con 2 responsables y horarios válidos",
+      "status": "PASS",
+      "ms": 20,
+      "note": "task=7"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "La vista pública oculta dirección privada y campos internos",
+      "status": "PASS",
+      "ms": 3,
+      "note": "privacidad verificada"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "Multi-dispositivo: escritura admin → lectura pública anónima",
+      "status": "PASS",
+      "ms": 22,
+      "note": "escritura→lectura pública OK"
+    },
+    {
+      "suite": "s3_crud_a",
+      "name": "Persistencia tras recarga: la tarea sigue en Neon y en la API",
+      "status": "PASS",
+      "ms": 7,
+      "note": "persistencia confirmada por SQL"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "Preparación del escenario (2 funcionarios + 1 tarea)",
+      "status": "PASS",
+      "ms": 0,
+      "note": "{\"ana\":7,\"bruno\":8,\"task\":9}"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "Filtro por funcionario devuelve solo sus tareas",
+      "status": "PASS",
+      "ms": 10,
+      "note": "tareas filtradas=1"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "Consultar tareas atribuidas a un funcionario",
+      "status": "PASS",
+      "ms": 3,
+      "note": "tareas=2"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "Detección de conflicto de horario → 409 sin persistir",
+      "status": "PASS",
+      "ms": 4,
+      "note": "1 conflicto(s) detectado(s)"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "Tareas adyacentes (fin = inicio) no generan conflicto",
+      "status": "PASS",
+      "ms": 10,
+      "note": "adyacencia permitida"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "ignore_conflicts permite solapamiento explícito y lo reporta",
+      "status": "PASS",
+      "ms": 8,
+      "note": "1 conflicto(s) sobrescrito(s)"
+    },
+    {
+      "suite": "s3_crud_b",
+      "name": "Reprogramar tarea cambia fecha y horario en Neon",
+      "status": "PASS",
+      "ms": 14,
+      "note": "reprogramada a 2027-01-04"
+    },
+    {
+      "suite": "s3_crud_c",
+      "name": "Preparación del escenario de edición/borrado",
+      "status": "PASS",
+      "ms": 0,
+      "note": "{\"ana\":9,\"bruno\":10,\"task\":13}"
+    },
+    {
+      "suite": "s3_crud_c",
+      "name": "Editar tarea (PATCH) actualiza campos parciales y visibilidad del local",
+      "status": "PASS",
+      "ms": 11,
+      "note": "edición parcial OK"
+    },
+    {
+      "suite": "s3_crud_c",
+      "name": "Validaciones de tarea: horario invertido, sin responsables, id inexistente",
+      "status": "PASS",
+      "ms": 6,
+      "note": "tres validaciones correctas"
+    },
+    {
+      "suite": "s3_crud_c",
+      "name": "Desactivar y reactivar funcionario",
+      "status": "PASS",
+      "ms": 18,
+      "note": "activar/desactivar OK"
+    },
+    {
+      "suite": "s3_crud_d",
+      "name": "Preparación del escenario de borrado/auditoría",
+      "status": "PASS",
+      "ms": 0,
+      "note": "{\"ana\":11,\"bruno\":12,\"task\":14}"
+    },
+    {
+      "suite": "s3_crud_d",
+      "name": "Excluir funcionario con historial → 409 (protege el histórico)",
+      "status": "PASS",
+      "ms": 3,
+      "note": "Este funcionário possui tarefas atribuídas no histórico. Desative-o em vez de excluir."
+    },
+    {
+      "suite": "s3_crud_d",
+      "name": "Excluir funcionario sin historial → 200 y fila eliminada",
+      "status": "PASS",
+      "ms": 8,
+      "note": "eliminación limpia"
+    },
+    {
+      "suite": "s3_crud_d",
+      "name": "Excluir tarea elimina también sus asignaciones",
+      "status": "PASS",
+      "ms": 8,
+      "note": "ON DELETE CASCADE verificado"
+    },
+    {
+      "suite": "s3_crud_d",
+      "name": "GET /api/admin/conflicts lista solapamientos del período",
+      "status": "PASS",
+      "ms": 11,
+      "note": "conflictos=1"
+    },
+    {
+      "suite": "s3_crud_d",
+      "name": "Visão geral y auditoría coherentes con Neon",
+      "status": "PASS",
+      "ms": 20,
+      "note": "funcionarios=6 tareas=7 auditoría propia=10/40"
+    },
+    {
+      "suite": "s4_security",
+      "name": "RLS: rol anonymous no puede INSERT/UPDATE/DELETE",
+      "status": "PASS",
+      "ms": 3,
+      "note": "SET ROLE anonymous → rechazado: 42501, rechazado: 42501, rechazado: 42501"
+    },
+    {
+      "suite": "s4_security",
+      "name": "Data API: rol anonymous lee sólo las vistas públicas, nunca las tablas",
+      "status": "PASS",
+      "ms": 6,
+      "note": "vistas=6 servicios/4 funcionarios · tablas base: rechazado: 42501 rechazado: 42501 rechazado: 42501 rechazado: 42501 rechazado: 42501"
+    },
+    {
+      "suite": "s4_security",
+      "name": "Vistas del Data API: sin columnas privadas y con las banderas respetadas",
+      "status": "PASS",
+      "ms": 6,
+      "note": "public_calendar=13 cols public_employee_availability=8 cols public_employees=4 cols public_task_assignments=2 cols · con título=0 · título oculto=6"
+    },
+    {
+      "suite": "s4_security",
+      "name": "Permisos SQL: anonymous/authenticated sin escritura, con SELECT",
+      "status": "PASS",
+      "ms": 1,
+      "note": "sin escritura y sin SELECT directo: sólo las vistas públicas"
+    },
+    {
+      "suite": "s4_security",
+      "name": "Tablas de autenticación/auditoría inaccesibles para roles públicos",
+      "status": "PASS",
+      "ms": 2,
+      "note": "10 combinaciones sin acceso"
+    },
+    {
+      "suite": "s4_security",
+      "name": "RLS activo en todas las tablas y sin políticas de escritura",
+      "status": "PASS",
+      "ms": 1,
+      "note": "14 tablas con RLS, 0 políticas (ninguna sobre el dominio)"
+    },
+    {
+      "suite": "s4_security_b",
+      "name": "SQLi: inyección en nombre y en pesquisa queda como dato literal",
+      "status": "PASS",
+      "ms": 90,
+      "note": "inyección neutralizada (consultas parametrizadas)"
+    },
+    {
+      "suite": "s4_security_b",
+      "name": "XSS: payload script se guarda como texto y se sirve como JSON",
+      "status": "PASS",
+      "ms": 95,
+      "note": "JSON + nosniff; el frontend renderiza con textContent"
+    },
+    {
+      "suite": "s4_security_b",
+      "name": "Cabeceras de seguridad y ausencia de secretos en respuestas",
+      "status": "PASS",
+      "ms": 0,
+      "note": "cabeceras OK"
+    },
+    {
+      "suite": "s4_security_b",
+      "name": "Superficie temporal retirada: mantenimiento y diagnóstico devuelven 404",
+      "status": "PASS",
+      "ms": 9,
+      "note": "13 rutas temporales → 404 · API operativa"
+    },
+    {
+      "suite": "s4_security_b",
+      "name": "Cuerpo excesivo → 413 JSON (nunca 500) y método no permitido → 401/405",
+      "status": "PASS",
+      "ms": 4,
+      "note": "grande=413 (Corpo da requisição muito grande.) método=401"
+    },
+    {
+      "suite": "s6_clients",
+      "name": "Cliente fixo e extra podem ser cadastrados com pendência de confirmação",
+      "status": "PASS",
+      "ms": 5,
+      "note": "fixo=8 extra=9"
+    },
+    {
+      "suite": "s6_clients",
+      "name": "Nome duplicado de cliente ativo é rejeitado (409)",
+      "status": "PASS",
+      "ms": 2,
+      "note": null
+    },
+    {
+      "suite": "s6_clients",
+      "name": "Um serviço pode atender vários clientes (requisito 11)",
+      "status": "PASS",
+      "ms": 23,
+      "note": "[E2E]-9vsjwa Beth + [E2E]-9vsjwa Vanderlei"
+    },
+    {
+      "suite": "s6_clients",
+      "name": "Dados do cliente nunca aparecem no calendário público",
+      "status": "PASS",
+      "ms": 2,
+      "note": "título público=\"Serviço fixo\" · local=\"\" · sem nomes de clientes"
+    },
+    {
+      "suite": "s6_clients",
+      "name": "Cliente com histórico não pode ser excluído (409) e é desativado preservando os dados",
+      "status": "PASS",
+      "ms": 8,
+      "note": "desativado com histórico=n/d"
+    },
+    {
+      "suite": "s6_clients",
+      "name": "Lista administrativa devolve clientes com contadores e filtros",
+      "status": "PASS",
+      "ms": 4,
+      "note": "total=2 fixos=1"
+    },
+    {
+      "suite": "s6_availability",
+      "name": "Sem jornada cadastrada, o espaço vazio NÃO é disponibilidade (regra do cliente)",
+      "status": "PASS",
+      "ms": 3,
+      "note": "status=desconhecida free=0"
+    },
+    {
+      "suite": "s6_availability",
+      "name": "Com jornada cadastrada, os espaços vazios aparecem como livres (requisito 9)",
+      "status": "PASS",
+      "ms": 7,
+      "note": "livres=08:00-12:00"
+    },
+    {
+      "suite": "s6_availability",
+      "name": "Serviço confirmado ocupa a jornada e o que sobra continua livre",
+      "status": "PASS",
+      "ms": 7,
+      "note": "08:00-09:00 + 11:00-12:00"
+    },
+    {
+      "suite": "s6_availability",
+      "name": "Dois serviços sobrepostos do mesmo funcionário geram conflito (requisito 10)",
+      "status": "PASS",
+      "ms": 10,
+      "note": "status=conflito · pares=1 · funcionário=[E2E]-574rcw Com Jornada"
+    },
+    {
+      "suite": "s6_availability",
+      "name": "Folga de dia inteiro marca o dia como indisponível",
+      "status": "PASS",
+      "ms": 5,
+      "note": "status=indisponivel"
+    },
+    {
+      "suite": "s6_availability",
+      "name": "Disponibilidade é pública sem motivos privados; motivos de folga não vazam",
+      "status": "PASS",
+      "ms": 21,
+      "note": "público sem motivo/título (mesmo com sessão); admin vê ambos na grade própria"
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Compromisso fixo protegido aceita horário não informado (nada é inventado)",
+      "status": "PASS",
+      "ms": 4,
+      "note": "id=22 pendências=4"
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Alterar data protegida sem confirmação devolve 423 (requisito 7)",
+      "status": "PASS",
+      "ms": 8,
+      "note": "PATCH=423 DELETE=423 reschedule=423 · motivo=\"[E2E]-kwfjkq compromisso anual informado pelo proprietário\""
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Exceção com motivo confirmado permite alterar e fica auditada",
+      "status": "PASS",
+      "ms": 8,
+      "note": "auditado como task.update_protected"
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Recorrência sem confirmação NÃO se repete no calendário",
+      "status": "PASS",
+      "ms": 7,
+      "note": "ocorrências=0"
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Recorrência confirmada expande as ocorrências no período",
+      "status": "PASS",
+      "ms": 10,
+      "note": "admin: 2028-01-28, 2029-01-28 · pública: 2028-01-28 · >400 dias: 422"
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Pendência convertida em serviço agendado (requisito 12)",
+      "status": "PASS",
+      "ms": 22,
+      "note": "pendência #1 → serviço #24"
+    },
+    {
+      "suite": "s6_protected",
+      "name": "Excluir o serviço convertido não falha e devolve a pendência à fila",
+      "status": "PASS",
+      "ms": 17,
+      "note": "exclusão OK · pendência #1 → em_analise → serviço #25"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Serviço agrupado guarda os 3 clientes vinculados (client_ids)",
+      "status": "PASS",
+      "ms": 11,
+      "note": "#26 com 3 clientes · #27 com 1"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Indicador \"Horários livres confirmados\" conta só janelas que valem para a data",
+      "status": "PASS",
+      "ms": 27,
+      "note": "total=1 → outro dia=1 → expirada=1 → folga=0"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Filtro unassigned=true lista só serviços sem responsável ativo",
+      "status": "PASS",
+      "ms": 20,
+      "note": "2 → 1 sem responsável"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Filtro client_id devolve os serviços daquele cliente (task_clients e client_id)",
+      "status": "PASS",
+      "ms": 6,
+      "note": "cliente 2 → 1 serviço · cliente 1 → 2 serviços"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Atribuir responsável em data protegida 🔒 não pede desbloqueio",
+      "status": "PASS",
+      "ms": 9,
+      "note": "2 responsáveis em data protegida · 0 exceções de desbloqueio"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Mudar quem é atendido em data protegida exige desbloqueio; reenviar os mesmos clientes, não",
+      "status": "PASS",
+      "ms": 16,
+      "note": "423 ao mudar clientes · 200 ao reenviar os mesmos · 3 vínculos intactos"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Separar clientes cria um serviço novo sem responsável e sem mover a agenda",
+      "status": "PASS",
+      "ms": 13,
+      "note": "#26 → #28 · auditado como task.split"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Separação recusa: cliente único, todos os clientes, cliente estranho e mudança de data",
+      "status": "PASS",
+      "ms": 22,
+      "note": "422 ×3 · 423 no repositório · data ignorada pela API"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Pendência nova entra no indicador e sai quando é agendada",
+      "status": "PASS",
+      "ms": 20,
+      "note": "0 → 1 → 0 pendências"
+    },
+    {
+      "suite": "s7_v11",
+      "name": "Indicador \"Serviços hoje\" aponta para a agenda do dia de referência",
+      "status": "PASS",
+      "ms": 3,
+      "note": "4 serviço(s) em 2027-02-07 · anônimo → 401"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Clave BERTHA_RESERVATION_KEY presente en el entorno del arnés",
+      "status": "PASS",
+      "ms": 0,
+      "note": "longitud 64"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Ventana de intentos limpia para la IP del arnés",
+      "status": "PASS",
+      "ms": 7,
+      "note": "1 intento(s) previos del arnés retirados; ventana reaperta"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Sesión: clave incorrecta → 401 sin cookie",
+      "status": "PASS",
+      "ms": 2,
+      "note": "401 sin Set-Cookie"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Sesión: clave correcta → 200 con cookie HttpOnly/Secure/SameSite=None",
+      "status": "PASS",
+      "ms": 51,
+      "note": "cookie con HttpOnly+Secure+SameSite=None · expira 2026-12-10T14:13"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Sesión vigente: GET /api/reservas/session → 200",
+      "status": "PASS",
+      "ms": 2,
+      "note": "sesión activa confirmada por el servidor"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "CSRF: cookie sin cabecera X-Requested-With → 403",
+      "status": "PASS",
+      "ms": 2,
+      "note": "403 Confirmação de origem ausente"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Reserva con sesión → 201 y fila en service_requests con origen bertha",
+      "status": "PASS",
+      "ms": 63,
+      "note": "request #3 origin=bertha status=novo audit=1"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Idempotencia: reintento con el mismo request_id → mismo id, una sola fila",
+      "status": "PASS",
+      "ms": 8,
+      "note": "reintento → id 4 repetido, 1 fila"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Idempotencia: mismo request_id con datos cambiados → 409",
+      "status": "PASS",
+      "ms": 92,
+      "note": "409 Os dados da reserva foram alterados"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Concurrencia: seis POST simultáneos con el mismo request_id → un solo registro",
+      "status": "PASS",
+      "ms": 42,
+      "note": "6 simultáneos → 1 fila (id 6)"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Integraciones: Bearer con la clave también crea (sin cookie)",
+      "status": "PASS",
+      "ms": 5,
+      "note": "Bearer → 201 id 7"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Validación estricta del cuerpo (422 en cinco variantes)",
+      "status": "PASS",
+      "ms": 10,
+      "note": "5 variantes rechazadas con 422"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Responsables sugeridos: ids reales activos se guardan; id inexistente → 422",
+      "status": "PASS",
+      "ms": 10,
+      "note": "sugeridos 1+2 guardados como sugerencia (sin assignments)"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Aislamiento: la clave de Bertha no autentica en rutas administrativas",
+      "status": "PASS",
+      "ms": 3,
+      "note": "401 en overview y en POST /admin/tasks con credenciales de Bertha"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Aislamiento inverso: el token administrador no crea reservas",
+      "status": "PASS",
+      "ms": 75,
+      "note": "el token admin no sirve para /api/reservas (401)"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Límite de abuso: el undécimo creation en un minuto → 429",
+      "status": "PASS",
+      "ms": 21,
+      "note": "4 aceptadas + 429 al exceder 10/min"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Bloqueo de sesión: tres claves erróneas cierran la ventana (429)",
+      "status": "PASS",
+      "ms": 15,
+      "note": "3×401 + 429 con clave correcta; presupuesto liberado"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Revocación: la administración lista y revoca; la cookie muere",
+      "status": "PASS",
+      "ms": 85,
+      "note": "sesión #1 revocada por e2e_admin_legrbrv; sesión nueva operativa"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Conversión administrativa: la reserva pasa a servicio sin tocar datos reales",
+      "status": "PASS",
+      "ms": 89,
+      "note": "request #3 → task #31; protegidos 6 intactos"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Integridad: los datos reales no se movieron durante la suíte",
+      "status": "PASS",
+      "ms": 1,
+      "note": "reales intactos: 4 func · 7 cli · 6 prot · 9 vínc"
+    },
+    {
+      "suite": "s8_bertha",
+      "name": "Limpieza de la suíte: sesiones y requests propias retiradas",
+      "status": "PASS",
+      "ms": 4,
+      "note": "limpio: 10 requests y 2 sesiones retiradas"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "Acceso del propietario preservado: la limpieza no toca su cuenta",
+      "status": "PASS",
+      "ms": 2,
+      "note": "e2e_owner_local activada por el propietario; intacta"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "Limpieza: solo datos de prueba eliminados",
+      "status": "PASS",
+      "ms": 5,
+      "note": "reales intactos: 6 serviços/4 funcionarios/7 clientes/9 vínculos · globales: tasks=6 employees=4"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "Sin cuentas administrativas residuales de prueba",
+      "status": "PASS",
+      "ms": 0,
+      "note": "adminfaxina,e2e_owner_local · legítimas: e2e_owner_local,adminfaxina"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "Datos reales del cliente preservados (regla: nunca borrar información del cliente)",
+      "status": "PASS",
+      "ms": 1,
+      "note": "{\"real_employees\":4,\"clients\":7,\"real_services\":6,\"protected_services\":6,\"client_links\":9,\"assignments\":0}"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "Sesiones de prueba eliminadas y caducadas purgadas",
+      "status": "PASS",
+      "ms": 0,
+      "note": "sesiones caducadas purgadas=0"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "Cero residuos de prueba; sólo queda la información real del negocio",
+      "status": "PASS",
+      "ms": 1,
+      "note": "{\"test_employees\":0,\"test_tasks\":0,\"test_clients\":0,\"test_requests\":0,\"test_availability\":0,\"test_time_off\":0,\"sessions\":0,\"admins\":2,\"unexpected_admins\":0,\"employees\":4,\"tasks\":6}"
+    },
+    {
+      "suite": "s5_cleanup",
+      "name": "API pública operativa tras la limpieza (sin datos de prueba y sin datos privados)",
+      "status": "PASS",
+      "ms": 4,
+      "note": "público OK · tareas visibles=6"
+    }
+  ]
+}

@@ -1,0 +1,361 @@
+{
+  "suite": "browser-local",
+  "base": "http://localhost:3000",
+  "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+  "tag": "[E2E]-LXAY0W",
+  "generated_at": "2026-12-10T02:14:07.909Z",
+  "summary": {
+    "total": 30,
+    "pass": 30,
+    "fail": 0,
+    "skipped": 0,
+    "preflight": "PASS"
+  },
+  "counts_before": {
+    "employees": 4,
+    "clients": 7,
+    "protected_services": 6,
+    "real_week_services": 6,
+    "client_links": 9,
+    "assignments": 0,
+    "harness_tasks": 0,
+    "requests": 0,
+    "availability": 0,
+    "duplicates": 0
+  },
+  "results": [
+    {
+      "n": "pre",
+      "requirement": "Preflight: API 1.1.0 con configuración completa",
+      "status": "PASS",
+      "detail": "missing_env=[]",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:44.100Z"
+    },
+    {
+      "n": 1,
+      "requirement": "Login correcto permite entrar como administrador",
+      "status": "PASS",
+      "detail": "sesión iniciada como e2e_owner_local",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:44.642Z"
+    },
+    {
+      "n": 2,
+      "requirement": "Después del login se abre directamente la agenda semanal",
+      "status": "PASS",
+      "detail": "módulos Agenda · Funcionários · Clientes · Pendências · Configurações · vista semanal activa",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:45.341Z"
+    },
+    {
+      "n": 3,
+      "requirement": "La agenda muestra los 6 servicios reales de la semana (14–19/12/2026)",
+      "status": "PASS",
+      "detail": "6 servicios de lunes a domingo: Fer e Vanderlei · Eliza e Nathalia · Luana e Valquíria · Vanderlei · Beth Lehr · Nathalia",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:46.640Z"
+    },
+    {
+      "n": 4,
+      "requirement": "Se puede atribuir un solo funcionario a un servicio",
+      "status": "PASS",
+      "detail": "Mirna atribuida a 2026-12-14; aviso de sem responsável desapareció",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:47.554Z"
+    },
+    {
+      "n": 5,
+      "requirement": "Se pueden atribuir varios funcionarios al mismo servicio",
+      "status": "PASS",
+      "detail": "2 responsables en el mismo servicio: Melisa + Mirna · filas en assignments: Melisa + Mirna",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:48.235Z"
+    },
+    {
+      "n": 6,
+      "requirement": "Se puede cambiar la atribución existente",
+      "status": "PASS",
+      "detail": "atribución cambiada a Naty + Tony",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:48.999Z"
+    },
+    {
+      "n": 7,
+      "requirement": "Se puede retirar un funcionario atribuido",
+      "status": "PASS",
+      "detail": "retirada individual y total; el servicio vuelve a ⚠️ Sem responsável y assignments queda sin filas para ese día",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:50.200Z"
+    },
+    {
+      "n": 8,
+      "requirement": "La atribución se guarda en la base y sobrevive a una recarga",
+      "status": "PASS",
+      "detail": "filas en assignments: [\"Melisa\"] · visibles tras recargar: Melisa",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:51.378Z"
+    },
+    {
+      "n": 9,
+      "requirement": "La interfaz y los indicadores se actualizan inmediatamente al guardar",
+      "status": "PASS",
+      "detail": "Sem responsável 6 → 5 sin recargar; cartón muestra Mirna",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:52.754Z"
+    },
+    {
+      "n": 10,
+      "requirement": "La consulta de la equipo funciona sin iniciar sesión",
+      "status": "PASS",
+      "detail": "\"Selecione seu nome\" con Todos | Melisa | Mirna | Naty | Tony · sin sesión ni panel administrativo",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:53.010Z"
+    },
+    {
+      "n": 11,
+      "requirement": "El filtro por funcionario muestra sólo los servicios de esa persona",
+      "status": "PASS",
+      "detail": "filtro Mirna: 1 servicio(s), igual que la API (1)",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:53.218Z"
+    },
+    {
+      "n": 12,
+      "requirement": "El filtro \"Sem responsável\" devuelve sólo los servicios sin responsable",
+      "status": "PASS",
+      "detail": "5 de 6 servicios sin responsable (filtro true); indicador Sem responsável = 5",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:53.784Z"
+    },
+    {
+      "n": 13,
+      "requirement": "La vista de un día muestra los servicios de esa fecha",
+      "status": "PASS",
+      "detail": "vista Día Segunda-feira, 14 de Dezembro de 2026: 1 servicio (Vanderlei e Fer)",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:54.301Z"
+    },
+    {
+      "n": 14,
+      "requirement": "La vista semanal agrupa los servicios de lunes a domingo",
+      "status": "PASS",
+      "detail": "lunes 2026-12-14 → domingo 2026-12-20 · 6 servicios repartidos",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:54.846Z"
+    },
+    {
+      "n": 15,
+      "requirement": "La vista mensal muestra el mes completo con los servicios",
+      "status": "PASS",
+      "detail": "Dezembro de 2026: 42 celdas, 6 servicios marcados",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:55.406Z"
+    },
+    {
+      "n": 16,
+      "requirement": "Se puede editar el horario de un servicio",
+      "status": "PASS",
+      "detail": "servicio temporal #33 con horario 09:00–11:30 (09:00 – 11:30)",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:56.463Z"
+    },
+    {
+      "n": 17,
+      "requirement": "No se puede mover una fecha protegida sin confirmación explícita",
+      "status": "PASS",
+      "detail": "423 protected_date con motivo \"Compromisso fixo informado pelo proprietário em 2026-12-09: …\" · el servicio sigue en 2026-12-14",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:57.477Z"
+    },
+    {
+      "n": 18,
+      "requirement": "Atribuir responsables en fecha protegida no exige desbloquearla",
+      "status": "PASS",
+      "detail": "PATCH sin confirm_unlock → 200 · responsables Tony en fecha protegida",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:58.162Z"
+    },
+    {
+      "n": 19,
+      "requirement": "El sistema detecta conflictos de horario antes de confirmar",
+      "status": "PASS",
+      "detail": "API: solapamiento rechazado 409 con 1 conflicto(s) y aceptado con ignore_conflicts (201) · interfaz: aviso antes de guardar + excepción explícita que graba 15:30–17:30",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:13:59.103Z"
+    },
+    {
+      "n": 20,
+      "requirement": "Se puede crear una pendência cuando no se sabe la fecha ni el horario",
+      "status": "PASS",
+      "detail": "pendência creada sin fecha/horario y visible en el módulo Pendências",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:00.032Z"
+    },
+    {
+      "n": 21,
+      "requirement": "Se puede mover una pendência al calendario con fecha y horario",
+      "status": "PASS",
+      "detail": "pendência #15 convertida en servicio de 2026-12-22 10:00 – 12:00 con Melisa · status=agendado, time_confirmed=true",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:01.212Z"
+    },
+    {
+      "n": 22,
+      "requirement": "La disponibilidad confirmada se distingue de la desconocida",
+      "status": "PASS",
+      "detail": "Mirna lunes livre (jornada 08:00–12:00) · Tony lunes desconhecida",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:01.879Z"
+    },
+    {
+      "n": 23,
+      "requirement": "La jornada desconocida nunca aparece como horario libre",
+      "status": "PASS",
+      "detail": "27 día(s) sin jornada informada, ninguno mostrado como libre; todos con aviso \"Jornada não informada — não é espaço livre\"",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:02.339Z"
+    },
+    {
+      "n": 24,
+      "requirement": "Los nombres de clientes y las direcciones siguen protegidos en la consulta de la equipo",
+      "status": "PASS",
+      "detail": "vista pública muestra \"🔒Serviço fixo\" (etiqueta genérica) · 0 nombres de clientes · 0 direcciones",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:02.504Z"
+    },
+    {
+      "n": 25,
+      "requirement": "Ninguna escritura es posible sin autenticación",
+      "status": "PASS",
+      "detail": "7 escrituras anónimas → 401,401,401,401,401,401,401 · nada persistido",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:02.651Z"
+    },
+    {
+      "n": 26,
+      "requirement": "Responsive Android 360×800: agenda usable sin desplazamiento horizontal",
+      "status": "PASS",
+      "detail": "360×800 verificados (viewport real 360px) · sin desplazamiento horizontal · 1 columna(s) en la semana · alvos táctiles ≥40px",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:05.737Z"
+    },
+    {
+      "n": 27,
+      "requirement": "Responsive iPhone 390×844: agenda usable sin desplazamiento horizontal",
+      "status": "PASS",
+      "detail": "390×844 verificados (viewport real 390px) · sin desplazamiento horizontal · 1 columna(s) en la semana · alvos táctiles ≥40px",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:06.179Z"
+    },
+    {
+      "n": 28,
+      "requirement": "Responsive Tablet 768×1024: agenda usable sin desplazamiento horizontal",
+      "status": "PASS",
+      "detail": "768×1024 verificados (viewport real 768px) · sin desplazamiento horizontal · 1 columna(s) en la semana · alvos táctiles ≥40px",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:06.709Z"
+    },
+    {
+      "n": 29,
+      "requirement": "Responsive Escritorio 1440×900: agenda usable sin desplazamiento horizontal",
+      "status": "PASS",
+      "detail": "1440×900 verificados (viewport real 1440px) · sin desplazamiento horizontal · 7 columna(s) en la semana · alvos táctiles ≥40px",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:07.327Z"
+    },
+    {
+      "n": 30,
+      "requirement": "Los datos reales se conservan: sin duplicados ni residuos",
+      "status": "PASS",
+      "detail": "4 funcionarios, 7 clientes, 6 servicios fijos protegidos, 9 vínculos, 0 duplicados · limpieza: 4 servicio(s) temporal(es), 6 atribución(ones) de prueba retiradas",
+      "error": null,
+      "screenshot": null,
+      "mode": "emulacao (Playwright + Chromium headless) + base de dados efímera",
+      "at": "2026-12-10T02:14:07.882Z"
+    }
+  ],
+  "screenshots": [
+    "WORK/screenshots/v11-01-entrada-admin.png",
+    "WORK/screenshots/v11-02-agenda-abre-direto.png",
+    "WORK/screenshots/v11-03-semana-por-data.png",
+    "WORK/screenshots/v11-04-atribuicao-caixas.png",
+    "WORK/screenshots/v11-05-cartao-atribuido.png",
+    "WORK/screenshots/v11-06-indicadores.png",
+    "WORK/screenshots/v11-07-consulta-equipe.png",
+    "WORK/screenshots/v11-08-filtro-sem-responsavel.png",
+    "WORK/screenshots/v11-09-vista-dia.png",
+    "WORK/screenshots/v11-10-vista-mes.png",
+    "WORK/screenshots/v11-11-horario-editado.png",
+    "WORK/screenshots/v11-12-data-protegida.png",
+    "WORK/screenshots/v11-13-conflito-horario.png",
+    "WORK/screenshots/v11-14-novo-agendamento-pendencia.png",
+    "WORK/screenshots/v11-15-pendencias.png",
+    "WORK/screenshots/v11-16-pendencia-agendada.png",
+    "WORK/screenshots/v11-17-semana-por-funcionario.png",
+    "WORK/screenshots/v11-18-mobile-semana.png",
+    "WORK/screenshots/v11-19-mobile-atribuicao.png",
+    "WORK/screenshots/v11-20-desktop-semana.png",
+    "WORK/screenshots/v11-21-dados-reais.png"
+  ]
+}
