@@ -8,5 +8,31 @@ function message(){
   const date=d.data?d.data.split('-').reverse().join('/'):'A confirmar';
   return ['NOVA RESERVA — BERTHA','Cliente: '+d.cliente.trim(),'Data: '+date,'Início: '+(d.inicio||'A confirmar'),'Fim: '+(d.fim||'A confirmar'),'Endereço: '+(d.endereco.trim()||'A confirmar'),'Tipo: '+d.tipo,'Estado: Pendente de confirmação','Observações: '+(d.obs.trim()||'—')].join('\n');
 }
-form.addEventListener('submit',event=>{event.preventDefault();const text=message();if(!text)return;status.textContent='Escolha o administrador no WhatsApp e confirme o envio. A reserva ainda não foi registrada na agenda.';window.location.assign('https://wa.me/?text='+encodeURIComponent(text));});
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!message())return;
+  const body=Object.fromEntries(new FormData(form));
+  if(Boolean(body.inicio)!==Boolean(body.fim)){status.textContent='Informe os dois horários ou deixe ambos em branco.';return;}
+  const code=document.querySelector('#codigo').value.trim();
+  if(!code){status.textContent='Informe o código de acesso ou use o WhatsApp.';return;}
+  const button=form.querySelector('button[type="submit"]');
+  button.disabled=true;
+  status.textContent='Enviando…';
+  try{
+    const base=location.hostname.endsWith('github.io')?'https://faxinacalendar-backend.vercel.app':'';
+    const response=await fetch(base+'/api/reservas',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},body:JSON.stringify(body),credentials:'omit'});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Não foi possível enviar.');
+    form.reset();
+    document.querySelector('#codigo').value=code;
+    status.textContent='Reserva nº '+result.id+' recebida! Aguarde a confirmação do administrador.';
+  }catch(err){status.textContent='Envio não confirmado. '+err.message+' Consulte o administrador antes de repetir.';}
+  finally{button.disabled=false;}
+});
+document.querySelector('#whatsapp').addEventListener('click',()=>{
+  if(!form.reportValidity())return;
+  const text=message();if(!text)return;
+  status.textContent='Confirme o envio no WhatsApp. A agenda não foi atualizada automaticamente.';
+  window.location.assign('https://wa.me/?text='+encodeURIComponent(text));
+});
 document.querySelector('#copiar').addEventListener('click',async()=>{if(!form.reportValidity())return;const text=message();if(!text)return;try{await navigator.clipboard.writeText(text);status.textContent='Reserva copiada. Cole a mensagem no WhatsApp.';}catch{status.textContent='Não foi possível copiar. Use Enviar pelo WhatsApp.';}});
