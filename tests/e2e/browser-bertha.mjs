@@ -93,6 +93,54 @@ async function shot(page, name) {
 
 const RESERVAS = '/reservas/';
 
+/*
+ * La CSP del sitio es `script-src 'self'`: `page.waitForFunction` llega a evaluar la
+ * función como cadena y Chromium la rechaza. Todo el esperado se hace sondeando con
+ * `page.evaluate`, que no pasa por `eval` (igual que el arnés de la agenda).
+ */
+async function waitForText(page, selector, pattern, timeout = 15000) {
+  const deadline = Date.now() + timeout;
+  let last = '';
+  while (Date.now() < deadline) {
+    last = await page.evaluate((sel) => (document.querySelector(sel)?.textContent || '').trim(), selector);
+    if (pattern.test(last)) return last;
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`"${last}" no coincide con ${pattern} en ${selector}`);
+}
+
+async function waitForSuccess(page, timeout = 25000) {
+  const deadline = Date.now() + timeout;
+  let last = { success: false, status: '', acesso: false };
+  while (Date.now() < deadline) {
+    last = await page.evaluate(() => ({
+      success: !document.querySelector('#view-sucesso')?.hidden,
+      status: (document.querySelector('#status')?.textContent || '').trim(),
+      acesso: !document.querySelector('#view-acesso')?.hidden,
+    }));
+    if (last.success) return last;
+    if (last.status && !/^Enviando/i.test(last.status)) throw new Error(`el envío no confirmó: "${last.status}"`);
+    if (last.acesso) throw new Error('la sesión se perdió durante el envío');
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`sin confirmación tras ${timeout} ms (último estado: ${JSON.stringify(last)})`);
+}
+
+/* El límite real es de 10 reservas por minuto por IP. Las suítes de servidor del mismo
+   job crean las suyas justo antes, así que se espera a que la ventana ruede: no se
+   debilita el límite, se evita que el residuo de otro arnés falsee el resultado. */
+async function awaitQuota(label = '') {
+  for (let i = 0; i < 24; i += 1) {
+    const row = await withDb(async (client) => client.query(
+      "SELECT count(*)::int AS n FROM public.audit_log WHERE actor = 'bertha' AND action = 'request.create' AND created_at > now() - interval '1 minute'",
+    ));
+    if (row.rows[0].n === 0) return;
+    if (i === 0 && label) console.log(`::notice title=Bertha cuota::esperando ventana libre (${row.rows[0].n} reservas en el último minuto) ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+  throw new Error('la ventana de 10 reservas/min no se vació en 2 minutos');
+}
+
 async function loginBertha(page) {
   await page.goto(BASE + RESERVAS);
   await page.waitForSelector('#view-acesso:not([hidden])', { timeout: 20000 });
@@ -150,6 +198,10 @@ async function main() {
   }
   browser = await chromium.launch({ args: ['--no-sandbox'] });
 
+  // Residuo de las suítes de servidor del mismo job: intentos fallidos y cuota.
+  await withDb(async (client) => client.query("DELETE FROM public.login_attempts WHERE username = 'bertha'"));
+  await awaitQuota('antes de B01');
+
   /* B01 / T01 — apertura */
   await check(1, 'T01 La página de reservas abre y muestra el acceso', async () => {
     const { context, page } = await newContext();
@@ -170,7 +222,7 @@ async function main() {
     await page.waitForSelector('#view-acesso:not([hidden])');
     await page.fill('#codigo', 'codigo-inventado-123');
     await page.click('#form-acesso button[type="submit"]');
-    await page.waitForFunction(() => /inválido|inválida|código/i.test(document.querySelector('#acesso-status')?.textContent || ''), null, { timeout: 15000 });
+    await waitForText(page, '#acesso-status', /inválid|código|tentativas/i, 15000);
     const stillAccess = await page.isVisible('#view-acesso');
     if (!stillAccess) throw new Error('el acceso rechazado no dejó la vista de acceso');
     const appVisible = await page.isVisible('#view-app');
@@ -242,7 +294,7 @@ async function main() {
     await loginBertha(page);
     await fillReservation(page, { fim: '08:00' });
     await page.click('#enviar');
-    await page.waitForFunction(() => /posterior/i.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 10000 });
+    await waitForText(page, '#status', /posterior/i, 10000);
     const rows = await withDb(async (client) => client.query(
       'SELECT count(*)::int AS n FROM public.service_requests WHERE contact_name LIKE $1', [`${PREFIX}%`],
     ));
@@ -257,13 +309,15 @@ async function main() {
   await check(8, 'T06/T07/T09 Crear reserva: confirmación, PostgreSQL y origen bertha', async () => {
     const { context, page } = await newContext();
     await loginBertha(page);
+    await awaitQuota('antes de B08');
     const data = await fillReservation(page);
     createdContact = data.cliente;
     await page.check('#responsaveis .chip input[data-employee-name="Melisa"]');
     const responses = [];
     page.on('response', (res) => { if (res.url().includes('/api/reservas') && res.request().method() === 'POST') responses.push(res.status()); });
     await page.click('#enviar');
-    await page.waitForSelector('#view-sucesso:not([hidden])', { timeout: 20000 });
+    await waitForSuccess(page);
+    if (responses[responses.length - 1] !== 201) throw new Error(`POST /api/reservas → ${responses.join(',')}`);
     const text = (await page.textContent('#view-sucesso .success__title')).trim();
     if (text !== 'Reserva enviada com sucesso!') throw new Error(`confirmación: "${text}"`);
     await shot(page, 'bertha-04-sucesso.png');
@@ -310,9 +364,10 @@ async function main() {
   await check(11, 'T11 Fecha y horario en blanco: reserva pendiente sin datos inventados', async () => {
     const { context, page } = await newContext();
     await loginBertha(page);
+    await awaitQuota('antes de B11');
     const data = await fillReservation(page, { data: '', inicio: '', fim: '' });
     await page.click('#enviar');
-    await page.waitForSelector('#view-sucesso:not([hidden])', { timeout: 20000 });
+    await waitForSuccess(page);
     const row = await withDb(async (client) => client.query(
       'SELECT preferred_date, preferred_start, preferred_end, status FROM public.service_requests WHERE contact_name = $1',
       [data.cliente],
@@ -328,11 +383,12 @@ async function main() {
   await check(12, 'T12 Doble clic en Enviar produce una única reserva', async () => {
     const { context, page } = await newContext();
     await loginBertha(page);
+    await awaitQuota('antes de B12');
     const data = await fillReservation(page);
     const posts = [];
     page.on('request', (req) => { if (req.url().includes('/api/reservas') && req.method() === 'POST') posts.push(1); });
     await page.click('#enviar', { clickCount: 2, delay: 40 });
-    await page.waitForSelector('#view-sucesso:not([hidden])', { timeout: 20000 });
+    await waitForSuccess(page);
     const rows = await withDb(async (client) => client.query(
       'SELECT count(*)::int AS n FROM public.service_requests WHERE contact_name = $1', [data.cliente],
     ));
@@ -394,14 +450,15 @@ async function main() {
     const data = await fillReservation(page);
     await context.setOffline(true);
     await page.click('#enviar');
-    await page.waitForFunction(() => /não confirmado|Sem conexão/i.test(document.querySelector('#status')?.textContent || ''), null, { timeout: 15000 });
+    await waitForText(page, '#status', /não confirmado|sem conexão/i, 15000);
     const kept = await page.inputValue('#f-cliente');
     if (kept !== data.cliente) throw new Error('el formulario perdió los datos');
     const successVisible = await page.isVisible('#view-sucesso');
     if (successVisible) throw new Error('confirmación sin commit real');
     await context.setOffline(false);
+    await awaitQuota('antes del reintento de B15');
     await page.click('#enviar');
-    await page.waitForSelector('#view-sucesso:not([hidden])', { timeout: 20000 });
+    await waitForSuccess(page);
     await context.close();
     return 'error visible sin conexión, datos conservados, envío OK al reconectar';
   });
@@ -503,13 +560,7 @@ async function main() {
 
   /* B20 / T15 — límite de diez por minuto */
   await check(20, 'T15 Undécima reserva en un minuto → 429', async () => {
-    for (let i = 0; i < 16; i += 1) {
-      const row = await withDb(async (client) => client.query(
-        "SELECT count(*)::int AS n FROM public.audit_log WHERE actor = 'bertha' AND action = 'request.create' AND created_at > now() - interval '1 minute'",
-      ));
-      if (row.rows[0].n === 0) break;
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-    }
+    await awaitQuota('antes de B20');
     const { context, page } = await newContext();
     await loginBertha(page);
     const ids = Array.from({ length: 11 }, () => nodeCrypto.randomUUID());
@@ -539,7 +590,12 @@ async function main() {
   await check(21, 'T22 Service Worker limitado a /reservas/: la API y la agenda quedan fuera', async () => {
     const { context, page } = await newContext();
     await loginBertha(page);
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 30000 }).catch(() => null);
+    const swDeadline = Date.now() + 30000;
+    while (Date.now() < swDeadline) {
+      const controlled = await page.evaluate(() => Boolean(navigator.serviceWorker?.controller));
+      if (controlled) break;
+      await page.waitForTimeout(500);
+    }
     const info = await page.evaluate(async (base) => {
       const registration = await navigator.serviceWorker.getRegistration();
       const keys = await caches.keys();
